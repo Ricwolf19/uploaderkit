@@ -29,13 +29,13 @@ Every section below is also a searchable page on [thekits.dev](https://thekits.d
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | [Overview](https://thekits.dev/uploaderkit)                                   | Features                                                                                                              |
 | [Getting started](https://thekits.dev/uploaderkit/docs/getting-started)       | Quick Start, Installation, Tailwind v4 Setup                                                                          |
-| [Scopes — the contract](https://thekits.dev/uploaderkit/docs/scopes)          | Scopes — the contract, Defining scopes, Replace — never leave a dead file                                             |
+| [Scopes — the contract](https://thekits.dev/uploaderkit/docs/scopes)          | Scopes — the contract, Defining scopes, Replace — never leave a dead file, Naming — readable or unique                |
 | [Client](https://thekits.dev/uploaderkit/docs/client)                         | Client, `useUploader`, Upload trigger — `select` vs `manual`, Retry and concurrency, Renaming on the way in, and more |
 | [UI components](https://thekits.dev/uploaderkit/docs/ui-components)           | UI components, `Uploader`, `SlottedUploader`, Confirmations, File preview (`FileViewer`), and more                    |
 | [Theming and labels](https://thekits.dev/uploaderkit/docs/theming-and-labels) | Labels — every string is replaceable, The copy reaches further than the components, Theming                           |
 | [Presets](https://thekits.dev/uploaderkit/docs/presets)                       | Presets                                                                                                               |
 | [Server](https://thekits.dev/uploaderkit/docs/server)                         | Server, `createStorage`, What an upload replaced, Streaming reads, Express, and more                                  |
-| [Storage providers](https://thekits.dev/uploaderkit/docs/storage-providers)   | Storage providers                                                                                                     |
+| [Storage providers](https://thekits.dev/uploaderkit/docs/storage-providers)   | Storage providers, S3-compatible providers (Backblaze B2, R2, MinIO)                                                  |
 | [Reference](https://thekits.dev/uploaderkit/docs/reference)                   | Developer feedback, Subpath Exports, License                                                                          |
 
 **In this file**
@@ -47,6 +47,7 @@ Every section below is also a searchable page on [thekits.dev](https://thekits.d
 - [Scopes — the contract](#scopes--the-contract)
   - [Defining scopes](#defining-scopes)
   - [Replace — never leave a dead file](#replace--never-leave-a-dead-file)
+  - [Naming — readable or unique](#naming--readable-or-unique)
 - [Client](#client)
   - [`useUploader`](#useuploader)
   - [Upload trigger — `select` vs `manual`](#upload-trigger--select-vs-manual)
@@ -74,6 +75,7 @@ Every section below is also a searchable page on [thekits.dev](https://thekits.d
   - [Next.js App Router](#nextjs-app-router)
   - [Encryption](#encryption)
 - [Storage providers](#storage-providers)
+  - [S3-compatible providers (Backblaze B2, R2, MinIO)](#s3-compatible-providers-backblaze-b2-r2-minio)
 - [Developer feedback](#developer-feedback)
 - [Subpath Exports](#subpath-exports)
 - [License](#license)
@@ -86,7 +88,8 @@ Every section below is also a searchable page on [thekits.dev](https://thekits.d
 - **Headless first** — `useUploader` owns selection, validation, compression, per-file progress, abort and error state; it renders nothing. `/ui` is an opt-in skin over it, so an app with its own design system loses no behavior by skipping it.
 - **Client-side validation before the first byte** — extension, size and magic numbers, so an `.exe` renamed to `.pdf` never leaves the machine.
 - **Real upload progress** — the default strategy is XHR because `fetch` still has no usable upload progress in browsers. Every in-flight upload is abortable, per file or all at once.
-- **Image compression in the scope** — declare `compress` and images are downscaled and re-encoded before travelling. EXIF (GPS, camera) drops in the process.
+- **Image compression in the scope** — declare `compress` and images are downscaled and re-encoded before travelling, optionally into another format (`format: 'image/webp'`). `maxBytes` is judged on what travels, and EXIF (GPS, camera) drops in the process.
+- **Readable or unique keys** — a scope's `naming` decides whether a re-upload lands on the same key or on a fresh one the server mints, so a long `immutable` cache never serves stale bytes and two `invoice.pdf` never collide.
 - **Pluggable transport** — the `UploadStrategy` is a single function `(file, scope, entityId, { onProgress, signal })`. Swap the endpoint, the auth header or the whole protocol without touching hook state.
 - **Server storage service** — `createStorage` re-runs the same validation, encrypts the scopes that ask for it, and answers signed expiring URLs for private objects.
 - **Boot-time guards** — a private scope on a provider that cannot sign, or an encrypted scope without an injected cipher, throws at construction. Deploys fail loudly instead of 500ing on the first upload.
@@ -215,19 +218,21 @@ export const scopes = defineScopes({
 })
 ```
 
-| Field        | Meaning                                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `path`       | `(entityId, file) => string` — the storage key. You own collisions and folder shape.                                                                               |
-| `visibility` | `'public'` (direct URL) or `'private'` (signed expiring URL only).                                                                                                 |
-| `accept`     | Extensions allowed here. Narrower than the category preset, never wider.                                                                                           |
-| `maxBytes`   | Hard ceiling. `KB` / `MB` / `GB` helpers are exported.                                                                                                             |
-| `category`   | `'image' \| 'pdf' \| 'document' \| 'data' \| 'video' \| 'audio' \| 'certificate' \| 'key' \| 'any'`. Picks the preset that decides whether magic numbers are read. |
-| `encrypt`    | Hand the bytes to the app's cipher before they leave the server.                                                                                                   |
-| `compress`   | Client-side image pipeline: `maxWidth`, `maxHeight`, `quality`, `stripExif` (default `true`).                                                                      |
-| `maxFiles`   | How many files one entity may hold here. Default `1`. The uploader derives `multiple` from it.                                                                     |
-| `replace`    | What an upload removes. Derived by default — see [Replace](#replace--never-leave-a-dead-file).                                                                     |
-| `prefix`     | `(entityId) => string` — objects an `'entity'` replace may delete. Defaults to the folder of the resolved key.                                                     |
-| `metadata`   | Free-form tags forwarded to the provider when it supports them.                                                                                                    |
+| Field          | Meaning                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `path`         | `(entityId, file, name) => string` — the storage key. `name` is the file's segment as `naming` built it; you own the folder shape.                                 |
+| `naming`       | `'original'` (default) \| `'unique'` \| `'readable-unique'` — how the file name becomes the key's last segment. See [Naming](#naming--readable-or-unique).         |
+| `visibility`   | `'public'` (direct URL) or `'private'` (signed expiring URL only).                                                                                                 |
+| `accept`       | Extensions allowed here. Narrower than the category preset, never wider.                                                                                           |
+| `maxBytes`     | Hard ceiling. `KB` / `MB` / `GB` helpers are exported.                                                                                                             |
+| `category`     | `'image' \| 'pdf' \| 'document' \| 'data' \| 'video' \| 'audio' \| 'certificate' \| 'key' \| 'any'`. Picks the preset that decides whether magic numbers are read. |
+| `encrypt`      | Hand the bytes to the app's cipher before they leave the server.                                                                                                   |
+| `compress`     | Client-side image pipeline: `maxWidth`, `maxHeight`, `quality`, `stripExif` (default `true`), `format` — see [Image compression](#image-compression).              |
+| `maxFiles`     | How many files one entity may hold here. Default `1`. The uploader derives `multiple` from it.                                                                     |
+| `replace`      | What an upload removes. Derived by default — see [Replace](#replace--never-leave-a-dead-file).                                                                     |
+| `prefix`       | `(entityId) => string` — the folder an `'entity'` replace may sweep, matched by whole segments. Defaults to the folder of the resolved key.                        |
+| `metadata`     | Free-form tags forwarded to the provider when it supports them.                                                                                                    |
+| `cacheControl` | `Cache-Control` stored on each object, e.g. `'public, max-age=31536000, immutable'`. Unset by default — see [Storage providers](#storage-providers).               |
 
 ### Replace — never leave a dead file
 
@@ -275,6 +280,46 @@ defineScopes({
 
 `defineScopes` returns a `ScopeRegistry`: `names`, `get(name)`, `has(name)` and
 `accept(name)` — the last one being the ready-made string for `<input accept>`.
+
+### Naming — readable or unique
+
+`naming` decides what the key's last segment is, and the kit hands it to
+`path` as its third argument — already sanitized, so the path only owns the
+folder:
+
+```ts
+defineScopes({
+	logo: {
+		naming: 'unique',
+		path: (id, file, name) => `Companies/${id}/logo/${name}`,
+		/* … */
+	},
+})
+```
+
+| `naming`               | `January Invoice.pdf` is stored as | Use it for                                                                                  |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `'original'` (default) | `january-invoice.pdf`              | Slots and deduplicating folders, where the same name must land on the same key.             |
+| `'unique'`             | `k3f9x2qm7a1b.pdf`                 | Files nobody reads by name (logos, photos), and any scope with a long `immutable` cache.    |
+| `'readable-unique'`    | `january-invoice-k3f9x2qm7a1b.pdf` | Collections people browse by name (receipts, case files) — two `invoice.pdf` never collide. |
+
+- **The server mints the id**, once per upload, in `createStorage`. No
+  client picks or reuses a key, and every screen gets the same rule without a
+  `rename` of its own.
+- **The user's name survives** in `StoredFile.fileName`; only the key
+  carries the id.
+- **`rename` and `naming` compose.** `rename` decides what the file is
+  called (a folio, a slug); `naming` decides whether the key adds an id.
+  Never rename just to make a key unique.
+- **Replace still derives on its own.** A unique single-file scope runs in
+  `'entity'`, so the sweep removes the file each upload replaces.
+- `defineScopes` throws when a unique policy's `path` ignores `name` — the id
+  would be dropped and uploads would overwrite each other — and
+  `useSlottedUploader` refuses a scope that is not `'original'`, since a slot
+  has to land on its own key again.
+- A stable key (`path: id => \`Users/${id}/avatar\``) leaves `name`unused
+and keeps overwriting in place;`naming` only matters to a path that ends
+  in it.
 
 ---
 
@@ -438,13 +483,17 @@ useUploader({
 })
 ```
 
-Named slots already rename to `{slot}.{ext}` — that contract stays theirs.
+Named slots already rename to `{slot}.{ext}` — that contract stays theirs. To
+make a key unique, declare [`naming`](#naming--readable-or-unique) on the
+scope instead of renaming.
 
 ### Safe file names
 
 `sanitizeFileName` turns a user's file name into a safe key segment — ASCII,
-lower case, one extension, no path syntax. Call it **inside** your scope's
-`path()`, so client and server derive the same key:
+lower case, one extension, no path syntax. Every `naming` policy starts with
+it, so the `name` a path receives is already safe. Call it yourself only in a
+path that reads `file.name`, and do it **inside** `path()` so client and
+server derive the same key:
 
 ```ts
 path: (id, file) => `Docs/${id}/${sanitizeFileName(file.name)}`
@@ -497,8 +546,15 @@ checks, in order: **extension** against the scope's `accept`, **size** against
 `maxBytes`, and **magic numbers** — the leading bytes of the file, so an `.exe`
 renamed to `.pdf` is rejected before it travels.
 
-Messages are Spanish and user-safe by design; the failure lands in
-`files[i].error` and in `onError`.
+One exception on the client: a photo the scope will compress (JPEG, PNG or
+WebP, under `compress`, in a browser that can decode it) is held to `maxBytes`
+**after** compression, right before it travels — a 6 MB phone shot that
+leaves at 400 KB is not refused for a weight it never uploads with. Every
+other check still runs on selection, and a photo still too heavy after
+compression fails with the same message. The server checks what it receives.
+
+Messages come from the [labels](#labels--every-string-is-replaceable) and are
+user-safe by design; the failure lands in `files[i].error` and in `onError`.
 
 ### Image compression
 
@@ -511,8 +567,52 @@ compress: { maxWidth: 512, maxHeight: 512, quality: 0.8, stripExif: true }
 
 EXIF is dropped as an inherent side effect of the re-encode — camera photos
 carry GPS coordinates, and a public bucket is the wrong place for them. The
-pipeline falls back to the original file whenever it cannot help, so it never
-fails an upload. `compressImage(file, options)` is exported for one-off use.
+pipeline falls back to the original file whenever it cannot help (or when the
+result is not smaller), so it never fails an upload. `compressImage(file,
+options)` is exported for one-off use.
+
+`format` re-encodes into another format — `'image/webp'`, `'image/jpeg'` or
+`'image/png'` — which is what makes a PNG photo light (PNG ignores `quality`):
+
+```ts
+import { defineScopes, MB } from 'uploaderkit'
+
+export const scopes = defineScopes({
+	'product-photo': {
+		naming: 'unique', // a fresh key per upload, so the cache below is safe
+		path: (productId, _file, name) => `Products/${productId}/photo/${name}`,
+		visibility: 'public',
+		accept: ['png', 'jpg', 'jpeg', 'webp'], // must list the output: webp
+		maxBytes: 1 * MB, // judged after compression
+		category: 'image',
+		compress: {
+			maxWidth: 800,
+			maxHeight: 800,
+			quality: 0.85,
+			format: 'image/webp',
+		},
+		cacheControl: 'public, max-age=31536000, immutable',
+	},
+})
+```
+
+- The converted file is **renamed** to match (`photo.png` → `photo.webp`,
+  `.jpg` for JPEG) with `type` set to the output, because both sides validate
+  a file by its name: WebP bytes named `.png` fail the magic-number check.
+- So `accept` must list the output extension, and `defineScopes` throws a
+  `ScopeError` when it does not — the server would refuse every converted
+  upload. Listing it also lets users pick `.webp` files directly.
+- A browser that cannot encode the format answers with another type (older
+  Safari returns PNG for WebP). The kit trusts the blob's type, never the
+  request: those bytes are re-encoded in the input's own format and keep its
+  name, exactly as without `format`.
+- A file already in the output format is not renamed, GIF and SVG pass
+  through untouched, and the "not smaller → keep the original" rule still
+  compares against the original file.
+- Under `useSlottedUploader` the slot file is renamed too (`logo.png` →
+  `logo.webp`). Slots recover their file by id, so that is transparent; but
+  a `path` built from the name writes a new key the first time a scope gains
+  `format`, and the old `.png` object stays, as with any key change.
 
 ### Named slots (`useSlottedUploader`)
 
@@ -625,6 +725,31 @@ BESIDE the dropzone, everything inside your own frame — skip this skin and
 compose `useUploader` with the exported `Dropzone`, `FileItem` and
 `StoredFileItem`. Nothing here is unavailable there.
 
+`imagePreview` draws each persisted image inline, above its row — the picture
+itself at 4:3, `object-cover`, `loading='lazy'`, opening the viewer on click —
+so a form shows the saved photo without a click. The row under it keeps the
+name, size, View/Remove actions and the `confirmRemove` gate:
+
+```tsx
+<Uploader
+	scopes={scopes}
+	scope='product-photo'
+	entityId={productId}
+	strategy={strategy}
+	stored={photo ? [photo] : []}
+	imagePreview
+	confirmRemove
+	onUploaded={([saved]) => setPhoto(saved)}
+	onRemoveStored={() => setPhoto(null)}
+/>
+```
+
+Images are told by MIME type or by extension; any other file keeps the plain
+row, and so does a picture that fails to load (HEIC on Chrome, an expired
+url). With `resolveViewUrl` the picture renders through it — one resolution
+per picture on mount, a minted `blob:` freed on unmount — so private and
+encrypted scopes preview too. Off by default.
+
 The dropzone also accepts a **pasted** file while focused (screenshots land as
 uploads), and `capture` makes a touch device offer its camera instead of the
 picker. On a coarse pointer the prompt switches to the tap-first copy
@@ -724,9 +849,40 @@ counter, and — on fine pointers — a footer hinting the shortcuts (`Esc`,
 <FileViewer file={viewing} files={storedImages} onClose={close} />
 ```
 
-Keyboard: `Esc` closes, `←`/`→` walk the gallery, `D` downloads and `O` opens
-the file in a tab — each hinted in the footer on fine pointers. A modifier is
-never claimed, so `⌘D` still bookmarks.
+Keyboard: `Esc` closes, `←`/`→` walk the gallery, `D` downloads, `O` opens
+the file in a tab and `P` prints — each hinted in the footer on fine pointers.
+A modifier is never claimed, so `⌘D` still bookmarks and `⌘P` still prints the
+page.
+
+**Download.** Browsers honour a link's `download` only for same-origin,
+`blob:` and `data:` urls; anything else (a bucket, a signed GCS/S3 link, an
+API on another port) opens in a tab instead. So Download — the header action,
+the `D` key and the no-preview card — fetches a foreign url into a `blob:`
+and saves that under the file's name. The fetch is bare (no headers, no
+cookies), so the host must allow your origin (CORS `GET`); when it refuses,
+the file opens in a tab, as the plain link did. A server sending
+`Content-Disposition: attachment` downloads either way.
+
+**Print.** An embedded PDF gets a Print header action that calls `print()` on
+the frame's own window, so the document prints instead of the host page. It
+appears only when that can work: on the embedded-frame path (never the
+download card iOS and `pdfViewerEnabled === false` get, never images), once
+the frame has loaded, and when the url is the page's own origin or a `blob:`
+it minted. A foreign url (a bucket, a signed GCS/S3 link) is not scriptable
+and fetching it would need the bucket's CORS, so the action stays hidden —
+resolve it to a same-origin blob instead, which the viewer frees itself:
+
+```tsx
+<FileViewer
+	file={viewing}
+	onClose={close}
+	resolveUrl={createBlobUrlResolver({ baseUrl, headers })}
+/>
+```
+
+A frame that still refuses (a same-origin url that redirects elsewhere) falls
+back to opening the tab, whose PDF toolbar prints. `printable={false}` opts a
+screen out.
 
 `renderError` replaces the built-in "could not load" panel. It receives the
 file that failed plus a `retry` that re-resolves it, so a custom panel keeps
@@ -1093,9 +1249,9 @@ const provider = createGcsProvider({
 import { createS3Provider } from 'uploaderkit/adapters/s3'
 
 const provider = createS3Provider({
-	client, // an @aws-sdk/client-s3 S3Client; only endpoint/credentials differ per backend
+	client, // an @aws-sdk/client-s3 S3Client, or the config to build one
 	bucket: 'uploads',
-	publicUrl: key => `https://cdn.example.com/${key}`,
+	publicUrl: 'https://cdn.example.com', // or key => `https://…/${key}`
 })
 ```
 
@@ -1112,6 +1268,74 @@ cannot invent a stable public URL on its own. Both SDKs are optional peers:
 importing an adapter without its SDK installed fails only for the app that
 chose that backend.
 
+A scope's `cacheControl` reaches the provider's `put`: GCS stores it as the
+object's `cacheControl` metadata and S3-compatible backends as `CacheControl`,
+both served back as the `Cache-Control` header; the memory provider ignores
+it. Unset (the default) leaves the provider's own default. A long, immutable
+value is safe because every stored url carries `?v={checksum}` — new content
+is a new url — and safer still with `naming: 'unique'`, where no key ever
+gets new bytes. A private scope whose value carries `public` is refused at
+`defineScopes`: a shared cache would keep what a signed url served past its
+expiry. A custom provider reads `input.cacheControl` in its `put`.
+
+### S3-compatible providers (Backblaze B2, R2, MinIO)
+
+`createS3Provider` takes either a ready `S3Client` or the config to build
+one, so a non-AWS backend is the endpoint, the region and its keys:
+
+```ts
+import { createS3Provider } from 'uploaderkit/adapters/s3'
+
+// Backblaze B2 — the endpoint and region come from the bucket's details page
+const provider = createS3Provider({
+	client: {
+		endpoint: 'https://s3.us-west-004.backblazeb2.com',
+		region: 'us-west-004',
+		credentials: {
+			accessKeyId: process.env.B2_KEY_ID!,
+			secretAccessKey: process.env.B2_APPLICATION_KEY!,
+		},
+	},
+	bucket: 'my-bucket',
+	// B2's own download url for a public bucket, or your CDN in front of it
+	publicUrl: 'https://f004.backblazeb2.com/file/my-bucket',
+})
+```
+
+| Backend       | `endpoint`                                      | `region`           | Notes                                                       |
+| ------------- | ----------------------------------------------- | ------------------ | ----------------------------------------------------------- |
+| Backblaze B2  | `https://s3.<region>.backblazeb2.com`           | e.g. `us-west-004` | Public url: `https://f<nnn>.backblazeb2.com/file/<bucket>`. |
+| Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` | `auto`             | Public url: the bucket's `r2.dev` or custom domain.         |
+| MinIO         | your server, e.g. `http://localhost:9000`       | `us-east-1`        | Add `forcePathStyle: true`.                                 |
+
+- **Credentials are yours to pass.** Anything `S3ClientConfig` takes goes in
+  `client` — `credentials`, `forcePathStyle`, a custom `requestHandler` — and
+  explicit credentials win over the `AWS_*` environment variables.
+- **No AWS-only checksum headers.** Since early 2025 the AWS SDK adds
+  `x-amz-checksum-crc32` to every put and `x-amz-checksum-mode` to every
+  signed read, which some S3-compatible APIs have refused with an
+  "Unsupported header" error. A config with a custom `endpoint` is built with
+  `requestChecksumCalculation` and `responseChecksumValidation` set to
+  `'WHEN_REQUIRED'` unless it names its own. Building the `S3Client` yourself?
+  Set both there.
+- **A string `publicUrl` is a base**: the key is appended with each segment
+  percent-encoded, so a file named `My photo #1.webp` still resolves. Pass a
+  function to map the raw key yourself.
+- **Nothing per object the backend lacks.** The adapter never sends an ACL
+  (B2 and R2 set visibility per bucket: make the public scope's bucket public
+  there) nor a server-side encryption header (the bucket's default applies),
+  and uploads are one `PutObject` each — the server buffers the file anyway,
+  so `maxBytes` keeps them far below the 5 GB single-put ceiling.
+- **Listings follow every page**, so an entity sweep sees past the first
+  1,000 keys.
+- **B2 keeps every version by default.** A delete or an overwrite hides the
+  old version instead of erasing it, and hidden versions are still billed.
+  Set the bucket's lifecycle to keep only the last version if replaced files
+  should actually go away.
+- **The viewer's Download fetches public urls**, so allow your site's origin
+  in the bucket's CORS rules (`GET`) if users download from it; an `<img>`
+  needs no CORS.
+
 ---
 
 ## Developer feedback
@@ -1120,8 +1344,11 @@ Two tiers, so a broken config surfaces where it can still be fixed:
 
 - **`ScopeError` — thrown, eagerly.** Configs that can never work: a malformed
   scope, an unknown scope name, duplicate slot ids, a private scope on a
-  non-signing provider, an encrypted scope without `CryptoHooks`. They fail at
-  import or boot, never in front of a user. The framework adapters rethrow it
+  non-signing provider, an encrypted scope without `CryptoHooks`, a
+  `compress.format` whose extension `accept` does not list, a private scope
+  with a `public` `cacheControl`, a unique `naming` whose `path` ignores the
+  name, a slotted scope that is not `naming: 'original'`. They fail at import
+  or boot, never in front of a user. The framework adapters rethrow it
   instead of serializing it to the client.
 - **Development warnings — once per issue.** Configs that run but probably are
   not what you meant: calling `upload()` without a strategy, dropping several
@@ -1129,8 +1356,8 @@ Two tiers, so a broken config surfaces where it can still be fixed:
   `[uploaderkit]`, silent in production, and never load-bearing for behavior.
 
 Request-level failures are a third, separate family: `StorageRequestError`
-carries an HTTP status and a Spanish user-safe message, which the framework
-adapters map to JSON.
+carries an HTTP status and a user-safe message worded by the labels, which
+the framework adapters map to JSON.
 
 ---
 

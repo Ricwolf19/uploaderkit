@@ -29,13 +29,13 @@ Cada sección de abajo es también una página con buscador en [thekits.dev](htt
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | [Vista general](https://thekits.dev/es/uploaderkit)                                        | Características                                                                                                               |
 | [Primeros pasos](https://thekits.dev/es/uploaderkit/docs/getting-started)                  | Inicio rápido, Instalación, Configuración de Tailwind v4                                                                      |
-| [Scopes — el contrato](https://thekits.dev/es/uploaderkit/docs/scopes)                     | Scopes — el contrato, Definir scopes, Replace — nunca dejar un archivo muerto                                                 |
+| [Scopes — el contrato](https://thekits.dev/es/uploaderkit/docs/scopes)                     | Scopes — el contrato, Definir scopes, Replace — nunca dejar un archivo muerto, Nombres — legibles o únicos                    |
 | [Cliente](https://thekits.dev/es/uploaderkit/docs/client)                                  | Cliente, `useUploader`, Disparo de la subida — `select` vs `manual`, Reintentos y concurrencia, Renombrar a la entrada, y más |
 | [Componentes de UI](https://thekits.dev/es/uploaderkit/docs/ui-components)                 | Componentes de UI, `Uploader`, `SlottedUploader`, Confirmaciones, Vista previa (`FileViewer`), y más                          |
 | [Theming y textos](https://thekits.dev/es/uploaderkit/docs/theming-and-labels)             | Labels — todo el copy es reemplazable, El copy llega más lejos que los componentes, Theming                                   |
 | [Presets](https://thekits.dev/es/uploaderkit/docs/presets)                                 | Presets                                                                                                                       |
 | [Servidor](https://thekits.dev/es/uploaderkit/docs/server)                                 | Servidor, `createStorage`, Qué reemplazó una subida, Lecturas en streaming, Express, y más                                    |
-| [Proveedores de almacenamiento](https://thekits.dev/es/uploaderkit/docs/storage-providers) | Providers de almacenamiento                                                                                                   |
+| [Proveedores de almacenamiento](https://thekits.dev/es/uploaderkit/docs/storage-providers) | Providers de almacenamiento, Providers compatibles con S3 (Backblaze B2, R2, MinIO)                                           |
 | [Referencia](https://thekits.dev/es/uploaderkit/docs/reference)                            | Feedback para el desarrollador, Subpath exports, Licencia                                                                     |
 
 - [Características](#características)
@@ -45,6 +45,7 @@ Cada sección de abajo es también una página con buscador en [thekits.dev](htt
 - [Scopes — el contrato](#scopes--el-contrato)
   - [Definir scopes](#definir-scopes)
   - [Replace — nunca dejar un archivo muerto](#replace--nunca-dejar-un-archivo-muerto)
+  - [Nombres — legibles o únicos](#nombres--legibles-o-únicos)
 - [Cliente](#cliente)
   - [`useUploader`](#useuploader)
   - [Disparo de la subida — `select` vs `manual`](#disparo-de-la-subida--select-vs-manual)
@@ -72,6 +73,7 @@ Cada sección de abajo es también una página con buscador en [thekits.dev](htt
   - [Next.js App Router](#nextjs-app-router)
   - [Cifrado](#cifrado)
 - [Providers de almacenamiento](#providers-de-almacenamiento)
+  - [Providers compatibles con S3 (Backblaze B2, R2, MinIO)](#providers-compatibles-con-s3-backblaze-b2-r2-minio)
 - [Feedback para el desarrollador](#feedback-para-el-desarrollador)
 - [Subpath exports](#subpath-exports)
 - [Licencia](#licencia)
@@ -84,7 +86,8 @@ Cada sección de abajo es también una página con buscador en [thekits.dev](htt
 - **Headless primero** — `useUploader` es dueño de la selección, la validación, la compresión, el progreso por archivo, el abort y el estado de error; no renderiza nada. `/ui` es una piel opcional encima, así que una app con su propio design system no pierde comportamiento al saltársela.
 - **Validación en el cliente antes del primer byte** — extensión, tamaño y magic numbers, para que un `.exe` renombrado a `.pdf` nunca salga de la máquina.
 - **Progreso de subida real** — la estrategia por defecto usa XHR porque `fetch` sigue sin tener progreso de subida usable en los navegadores. Toda subida en vuelo se puede abortar, por archivo o todas de golpe.
-- **Compresión de imágenes en el scope** — declara `compress` y las imágenes se reescalan y reencodean antes de viajar. El EXIF (GPS, cámara) se pierde en el proceso.
+- **Compresión de imágenes en el scope** — declara `compress` y las imágenes se reescalan y reencodean antes de viajar, opcionalmente a otro formato (`format: 'image/webp'`). `maxBytes` se mide sobre lo que viaja, y el EXIF (GPS, cámara) se pierde en el proceso.
+- **Keys legibles o únicas** — el `naming` de un scope decide si una re-subida cae en la misma key o en una nueva que genera el servidor, así un caché `immutable` largo nunca sirve bytes viejos y dos `factura.pdf` nunca chocan.
 - **Transporte intercambiable** — el `UploadStrategy` es una sola función `(file, scope, entityId, { onProgress, signal })`. Cambia el endpoint, el header de auth o el protocolo completo sin tocar el estado del hook.
 - **Servicio de almacenamiento en servidor** — `createStorage` vuelve a correr la misma validación, cifra los scopes que lo piden y responde URLs firmadas con expiración para los objetos privados.
 - **Guardas en el arranque** — un scope privado sobre un provider que no puede firmar, o un scope cifrado sin un cipher inyectado, lanza al construir. El deploy falla en voz alta en vez de dar 500 en la primera subida.
@@ -215,19 +218,21 @@ export const scopes = defineScopes({
 })
 ```
 
-| Campo        | Significado                                                                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`       | `(entityId, file) => string` — la key de almacenamiento. Tú controlas colisiones y forma de carpetas.                                                         |
-| `visibility` | `'public'` (URL directa) o `'private'` (solo URL firmada con expiración).                                                                                     |
-| `accept`     | Extensiones permitidas aquí. Más angosto que el preset de la categoría, nunca más ancho.                                                                      |
-| `maxBytes`   | Tope duro. Se exportan los helpers `KB` / `MB` / `GB`.                                                                                                        |
-| `category`   | `'image' \| 'pdf' \| 'document' \| 'data' \| 'video' \| 'audio' \| 'certificate' \| 'key' \| 'any'`. Elige el preset que decide si se leen los magic numbers. |
-| `encrypt`    | Entrega los bytes al cipher de la app antes de que salgan del servidor.                                                                                       |
-| `compress`   | Pipeline de imagen en el cliente: `maxWidth`, `maxHeight`, `quality`, `stripExif` (por defecto `true`).                                                       |
-| `maxFiles`   | Cuántos archivos puede tener una entidad aquí. Default `1`; el uploader deriva `multiple` de esto.                                                            |
-| `replace`    | Qué borra una subida. Derivado por default — ver [Replace](#replace--nunca-dejar-un-archivo-muerto).                                                          |
-| `prefix`     | `(entityId) => string` — objetos que un replace `'entity'` puede borrar. Default: la carpeta de la key resuelta.                                              |
-| `metadata`   | Etiquetas libres que se reenvían al provider cuando las soporta.                                                                                              |
+| Campo          | Significado                                                                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`         | `(entityId, file, name) => string` — la key de almacenamiento. `name` es el segmento del archivo tal como lo armó `naming`; tú controlas la forma de carpetas.                    |
+| `naming`       | `'original'` (default) \| `'unique'` \| `'readable-unique'` — cómo el nombre del archivo se vuelve el último segmento de la key. Ver [Nombres](#nombres--legibles-o-únicos).      |
+| `visibility`   | `'public'` (URL directa) o `'private'` (solo URL firmada con expiración).                                                                                                         |
+| `accept`       | Extensiones permitidas aquí. Más angosto que el preset de la categoría, nunca más ancho.                                                                                          |
+| `maxBytes`     | Tope duro. Se exportan los helpers `KB` / `MB` / `GB`.                                                                                                                            |
+| `category`     | `'image' \| 'pdf' \| 'document' \| 'data' \| 'video' \| 'audio' \| 'certificate' \| 'key' \| 'any'`. Elige el preset que decide si se leen los magic numbers.                     |
+| `encrypt`      | Entrega los bytes al cipher de la app antes de que salgan del servidor.                                                                                                           |
+| `compress`     | Pipeline de imagen en el cliente: `maxWidth`, `maxHeight`, `quality`, `stripExif` (por defecto `true`), `format` — ver [Compresión de imágenes](#compresión-de-imágenes).         |
+| `maxFiles`     | Cuántos archivos puede tener una entidad aquí. Default `1`; el uploader deriva `multiple` de esto.                                                                                |
+| `replace`      | Qué borra una subida. Derivado por default — ver [Replace](#replace--nunca-dejar-un-archivo-muerto).                                                                              |
+| `prefix`       | `(entityId) => string` — la carpeta que un replace `'entity'` puede barrer, comparada por segmentos completos. Default: la carpeta de la key resuelta.                            |
+| `metadata`     | Etiquetas libres que se reenvían al provider cuando las soporta.                                                                                                                  |
+| `cacheControl` | `Cache-Control` guardado en cada objeto, p. ej. `'public, max-age=31536000, immutable'`. Sin valor por defecto — ver [Providers de almacenamiento](#providers-de-almacenamiento). |
 
 `defineScopes` devuelve un `ScopeRegistry`: `names`, `get(name)`, `has(name)` y
 `accept(name)` — este último es el string listo para `<input accept>`.
@@ -257,6 +262,46 @@ que alcance de más, ambas al momento de `defineScopes`:
 - Dos scopes cuyas carpetas se solapan truenan si alguno barre, así que subir
   un avatar nunca puede borrar los documentos del mismo usuario. Dale a cada
   uno su carpeta, o acota uno con `prefix`.
+
+### Nombres — legibles o únicos
+
+`naming` decide cuál es el último segmento de la key, y el kit se lo pasa a
+`path` como tercer argumento — ya sanitizado, así que el path solo controla la
+carpeta:
+
+```ts
+defineScopes({
+	logo: {
+		naming: 'unique',
+		path: (id, file, name) => `Companies/${id}/logo/${name}`,
+		/* … */
+	},
+})
+```
+
+| `naming`               | `Factura Enero.pdf` se guarda como | Úsalo para                                                                                           |
+| ---------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `'original'` (default) | `factura-enero.pdf`                | Slots y carpetas que deduplican, donde el mismo nombre debe caer en la misma key.                    |
+| `'unique'`             | `k3f9x2qm7a1b.pdf`                 | Archivos que nadie lee por nombre (logos, fotos) y cualquier scope con un caché `immutable` largo.   |
+| `'readable-unique'`    | `factura-enero-k3f9x2qm7a1b.pdf`   | Colecciones que la gente navega por nombre (comprobantes, expedientes): dos `factura.pdf` no chocan. |
+
+- **El servidor genera el id**, una vez por subida, en `createStorage`. Ningún
+  cliente elige ni reutiliza una key, y cada pantalla recibe la misma regla
+  sin un `rename` propio.
+- **El nombre del usuario sobrevive** en `StoredFile.fileName`; solo la key
+  lleva el id.
+- **`rename` y `naming` se componen.** `rename` decide cómo se llama el
+  archivo (un folio, un slug); `naming` decide si la key le agrega un id.
+  Nunca renombres solo para hacer única una key.
+- **Replace se sigue derivando solo.** Un scope único de un solo archivo corre
+  en `'entity'`, así que el barrido borra el archivo que cada subida reemplaza.
+- `defineScopes` truena cuando el `path` de una política única ignora `name` —
+  el id se perdería y las subidas se sobrescribirían — y `useSlottedUploader`
+  rechaza un scope que no sea `'original'`, porque un slot tiene que volver a
+  caer en su propia key.
+- Una key estable (`path: id => \`Users/${id}/avatar\``) no usa `name`y
+sigue sobrescribiendo en su lugar;`naming` solo importa a un path que
+  termina en él.
 
 ---
 
@@ -424,14 +469,16 @@ useUploader({
 ```
 
 Los slots con nombre ya renombran a `{slot}.{ext}` — ese contrato sigue
-siendo suyo.
+siendo suyo. Para hacer única una key, declara
+[`naming`](#nombres--legibles-o-únicos) en el scope en vez de renombrar.
 
 ### Nombres de archivo seguros
 
 `sanitizeFileName` convierte el nombre del usuario en un segmento de key seguro
-— ASCII, minúsculas, una sola extensión, sin sintaxis de ruta. Llámalo
-**dentro** del `path()` de tu scope, para que cliente y servidor deriven la
-misma key:
+— ASCII, minúsculas, una sola extensión, sin sintaxis de ruta. Toda política de
+`naming` empieza por él, así que el `name` que recibe un path ya es seguro.
+Llámalo tú solo en un path que lea `file.name`, y hazlo **dentro** de `path()`
+para que cliente y servidor deriven la misma key:
 
 ```ts
 path: (id, file) => `Docs/${id}/${sanitizeFileName(file.name)}`
@@ -485,8 +532,17 @@ Tres chequeos, en orden: **extensión** contra el `accept` del scope, **tamaño*
 contra `maxBytes`, y **magic numbers** — los primeros bytes del archivo, para
 que un `.exe` renombrado a `.pdf` se rechace antes de viajar.
 
-Los mensajes son en español y seguros de mostrar al usuario por diseño; la
-falla aterriza en `files[i].error` y en `onError`.
+Una excepción en el cliente: una foto que el scope va a comprimir (JPEG, PNG o
+WebP, bajo `compress`, en un navegador que la sepa decodificar) se mide contra
+`maxBytes` **después** de comprimir, justo antes de viajar — una foto de
+celular de 6 MB que sale en 400 KB no se rechaza por un peso con el que nunca
+sube. Los demás chequeos siguen corriendo al seleccionar, y una foto que sigue
+pesando de más tras comprimir falla con el mismo mensaje. El servidor revisa
+lo que recibe.
+
+Los mensajes salen de los [labels](#labels--todo-el-copy-es-reemplazable) y son
+seguros de mostrar al usuario por diseño; la falla aterriza en
+`files[i].error` y en `onError`.
 
 ### Compresión de imágenes
 
@@ -499,9 +555,55 @@ compress: { maxWidth: 512, maxHeight: 512, quality: 0.8, stripExif: true }
 
 El EXIF se pierde como efecto colateral inherente al reencode — las fotos de
 cámara traen coordenadas GPS, y un bucket público es el peor lugar para eso. El
-pipeline cae de vuelta al archivo original siempre que no puede ayudar, así que
-nunca hace fallar una subida. `compressImage(file, options)` se exporta para
-usos sueltos.
+pipeline cae de vuelta al archivo original siempre que no puede ayudar (o
+cuando el resultado no es más chico), así que nunca hace fallar una subida.
+`compressImage(file, options)` se exporta para usos sueltos.
+
+`format` reencodea a otro formato — `'image/webp'`, `'image/jpeg'` o
+`'image/png'` — que es lo que aligera una foto PNG (PNG ignora `quality`):
+
+```ts
+import { defineScopes, MB } from 'uploaderkit'
+
+export const scopes = defineScopes({
+	'product-photo': {
+		naming: 'unique', // una key nueva por subida, así el caché de abajo es seguro
+		path: (productId, _file, name) => `Products/${productId}/photo/${name}`,
+		visibility: 'public',
+		accept: ['png', 'jpg', 'jpeg', 'webp'], // debe listar la salida: webp
+		maxBytes: 1 * MB, // se mide después de comprimir
+		category: 'image',
+		compress: {
+			maxWidth: 800,
+			maxHeight: 800,
+			quality: 0.85,
+			format: 'image/webp',
+		},
+		cacheControl: 'public, max-age=31536000, immutable',
+	},
+})
+```
+
+- El archivo convertido se **renombra** para coincidir (`foto.png` →
+  `foto.webp`, `.jpg` para JPEG) con `type` igual a la salida, porque ambos
+  lados validan un archivo por su nombre: bytes WebP llamados `.png` fallan el
+  chequeo de magic numbers.
+- Por eso `accept` debe listar la extensión de salida, y `defineScopes` lanza
+  un `ScopeError` cuando no lo hace — el servidor rechazaría cada subida
+  convertida. Listarla también deja que el usuario elija archivos `.webp`
+  directamente.
+- Un navegador que no sabe codificar el formato responde con otro tipo (Safari
+  viejo devuelve PNG cuando se le pide WebP). El kit confía en el tipo del
+  blob, nunca en lo pedido: esos bytes se reencodean en el formato propio de la
+  entrada y conservan su nombre, igual que sin `format`.
+- Un archivo que ya está en el formato de salida no se renombra, GIF y SVG
+  pasan intactos, y la regla "si no es más chico → el original" sigue
+  comparando contra el archivo original.
+- Bajo `useSlottedUploader` el archivo del slot también se renombra
+  (`logo.png` → `logo.webp`). Los slots recuperan su archivo por id, así que
+  es transparente; pero un `path` construido con el nombre escribe una key
+  nueva la primera vez que el scope gana `format`, y el objeto `.png` viejo se
+  queda, como con cualquier cambio de key.
 
 ### Slots con nombre (`useSlottedUploader`)
 
@@ -615,6 +717,33 @@ LADO de la zona, todo dentro de tu propio marco — sáltate esta piel y compón
 `useUploader` con los `Dropzone`, `FileItem` y `StoredFileItem` exportados.
 Nada de aquí falta allá.
 
+`imagePreview` dibuja cada imagen persistida en línea, arriba de su fila — la
+foto misma a 4:3, `object-cover`, `loading='lazy'`, que abre el visor al
+hacer clic — para que un formulario muestre la foto guardada sin un clic. La
+fila de abajo conserva nombre, tamaño, las acciones Ver/Quitar y el paso de
+`confirmRemove`:
+
+```tsx
+<Uploader
+	scopes={scopes}
+	scope='product-photo'
+	entityId={productId}
+	strategy={strategy}
+	stored={foto ? [foto] : []}
+	imagePreview
+	confirmRemove
+	onUploaded={([guardada]) => setFoto(guardada)}
+	onRemoveStored={() => setFoto(null)}
+/>
+```
+
+Las imágenes se reconocen por MIME type o por extensión; cualquier otro
+archivo conserva la fila simple, y también una foto que no carga (HEIC en
+Chrome, una url expirada). Con `resolveViewUrl` la foto se renderiza a través
+de él — una resolución por foto al montar, el `blob:` que acuñe se libera al
+desmontar — así que los scopes privados y cifrados también se previsualizan.
+Apagado por defecto.
+
 La zona también acepta un archivo **pegado** mientras tiene el foco (los
 screenshots aterrizan como subidas), y `capture` hace que un dispositivo táctil
 ofrezca su cámara en vez del picker. En un pointer coarse el prompt cambia al
@@ -719,9 +848,42 @@ nadie tenga que adivinarlos:
 <FileViewer file={viendo} files={imagenesGuardadas} onClose={cerrar} />
 ```
 
-Teclado: `Esc` cierra, `←`/`→` recorren la galería, `D` descarga y `O` abre el
-archivo en pestaña — cada uno anunciado en el pie con pointers finos. Nunca se
-reclama una tecla con modificador, así que `⌘D` sigue guardando en marcadores.
+Teclado: `Esc` cierra, `←`/`→` recorren la galería, `D` descarga, `O` abre el
+archivo en pestaña y `P` imprime — cada uno anunciado en el pie con pointers
+finos. Nunca se reclama una tecla con modificador, así que `⌘D` sigue
+guardando en marcadores y `⌘P` sigue imprimiendo la página.
+
+**Descargar.** Los navegadores respetan el `download` de un enlace solo con
+urls del mismo origen, `blob:` y `data:`; cualquier otra (un bucket, un link
+firmado de GCS/S3, una API en otro puerto) se abre en una pestaña. Por eso
+Descargar — la acción del header, la tecla `D` y la tarjeta sin vista previa —
+trae una url ajena a un `blob:` y lo guarda con el nombre del archivo. La
+petición va sin headers ni cookies, así que el host debe permitir tu origen
+(CORS `GET`); si lo rechaza, el archivo se abre en una pestaña, como hacía el
+enlace. Un servidor que envía `Content-Disposition: attachment` descarga en
+cualquier caso.
+
+**Imprimir.** Un PDF embebido gana una acción Imprimir en el header que llama
+`print()` sobre la ventana del propio frame, así que se imprime el documento y
+no la página anfitriona. Solo aparece donde eso funciona: en el camino del
+frame embebido (nunca en la tarjeta de descarga que reciben iOS y
+`pdfViewerEnabled === false`, nunca en imágenes), una vez que el frame cargó,
+y cuando la url es del mismo origen de la página o un `blob:` que ella acuñó.
+Una url ajena (un bucket, un link firmado de GCS/S3) no se puede scriptear y
+traerla requeriría el CORS del bucket, así que la acción queda oculta —
+resuélvela a un blob del mismo origen, que el visor libera solo:
+
+```tsx
+<FileViewer
+	file={viendo}
+	onClose={cerrar}
+	resolveUrl={createBlobUrlResolver({ baseUrl, headers })}
+/>
+```
+
+Un frame que aun así se niega (una url del mismo origen que redirige a otro)
+cae a abrir la pestaña, cuya barra del PDF imprime. `printable={false}` saca a
+una pantalla de esto.
 
 `renderError` reemplaza el panel de "no se pudo cargar" integrado. Recibe el
 archivo que falló más un `retry` que vuelve a resolverlo, para que un panel
@@ -1095,9 +1257,9 @@ const provider = createGcsProvider({
 import { createS3Provider } from 'uploaderkit/adapters/s3'
 
 const provider = createS3Provider({
-	client, // un S3Client de @aws-sdk/client-s3; entre backends solo cambian endpoint/credenciales
+	client, // un S3Client de @aws-sdk/client-s3, o la config para construirlo
 	bucket: 'uploads',
-	publicUrl: key => `https://cdn.example.com/${key}`,
+	publicUrl: 'https://cdn.example.com', // o key => `https://…/${key}`
 })
 ```
 
@@ -1114,6 +1276,76 @@ así que el adaptador no puede inventarse una URL pública estable. Ambos SDK so
 peers opcionales: importar un adaptador sin su SDK instalado falla solo para la
 app que eligió ese backend.
 
+El `cacheControl` de un scope llega al `put` del provider: GCS lo guarda como
+la metadata `cacheControl` del objeto y los backends compatibles con S3 como
+`CacheControl`, ambos servidos de vuelta como el header `Cache-Control`; el
+provider en memoria lo ignora. Sin valor (el default) queda el default del
+provider. Un valor largo e inmutable es seguro porque cada url guardada lleva
+`?v={checksum}` — contenido nuevo es url nueva — y más todavía con
+`naming: 'unique'`, donde ninguna key recibe bytes nuevos. Un scope privado
+cuyo valor lleva `public` se rechaza en `defineScopes`: un caché compartido
+guardaría lo que sirvió una url firmada más allá de su expiración. Un provider
+propio lee `input.cacheControl` en su `put`.
+
+### Providers compatibles con S3 (Backblaze B2, R2, MinIO)
+
+`createS3Provider` recibe un `S3Client` listo o la config para construirlo,
+así que un backend que no es AWS se reduce al endpoint, la región y sus llaves:
+
+```ts
+import { createS3Provider } from 'uploaderkit/adapters/s3'
+
+// Backblaze B2 — el endpoint y la región salen de la página del bucket
+const provider = createS3Provider({
+	client: {
+		endpoint: 'https://s3.us-west-004.backblazeb2.com',
+		region: 'us-west-004',
+		credentials: {
+			accessKeyId: process.env.B2_KEY_ID!,
+			secretAccessKey: process.env.B2_APPLICATION_KEY!,
+		},
+	},
+	bucket: 'my-bucket',
+	// La url de descarga propia de B2 para un bucket público, o tu CDN delante
+	publicUrl: 'https://f004.backblazeb2.com/file/my-bucket',
+})
+```
+
+| Backend       | `endpoint`                                      | `region`             | Notas                                                        |
+| ------------- | ----------------------------------------------- | -------------------- | ------------------------------------------------------------ |
+| Backblaze B2  | `https://s3.<region>.backblazeb2.com`           | p. ej. `us-west-004` | Url pública: `https://f<nnn>.backblazeb2.com/file/<bucket>`. |
+| Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` | `auto`               | Url pública: el dominio `r2.dev` o propio del bucket.        |
+| MinIO         | tu servidor, p. ej. `http://localhost:9000`     | `us-east-1`          | Agrega `forcePathStyle: true`.                               |
+
+- **Las credenciales las pasas tú.** Todo lo que acepta `S3ClientConfig` va en
+  `client` — `credentials`, `forcePathStyle`, un `requestHandler` propio — y
+  las credenciales explícitas ganan sobre las variables de entorno `AWS_*`.
+- **Sin headers de checksum exclusivos de AWS.** Desde inicios de 2025 el SDK
+  de AWS agrega `x-amz-checksum-crc32` a cada put y `x-amz-checksum-mode` a
+  cada lectura firmada, que algunas APIs compatibles con S3 han rechazado con
+  un error "Unsupported header". Una config con `endpoint` propio se construye
+  con `requestChecksumCalculation` y `responseChecksumValidation` en
+  `'WHEN_REQUIRED'`, salvo que nombre los suyos. ¿Construyes tú el
+  `S3Client`? Pon ambos ahí.
+- **Un `publicUrl` string es una base**: la key se agrega con cada segmento
+  codificado, así que un archivo llamado `Mi foto #1.webp` sigue resolviendo.
+  Pasa una función para mapear la key cruda tú mismo.
+- **Nada por objeto que el backend no tenga.** El adaptador nunca manda una
+  ACL (B2 y R2 definen la visibilidad por bucket: haz público ahí el bucket
+  del scope público) ni un header de cifrado del lado del servidor (aplica el
+  default del bucket), y cada subida es un solo `PutObject` — el servidor
+  guarda el archivo en memoria de todos modos, así que `maxBytes` lo deja muy
+  por debajo del tope de 5 GB de un put simple.
+- **Los listados recorren todas las páginas**, así que el barrido de una
+  entidad ve más allá de las primeras 1,000 keys.
+- **B2 guarda todas las versiones por default.** Un borrado o una
+  sobrescritura oculta la versión vieja en vez de eliminarla, y las versiones
+  ocultas se siguen cobrando. Configura el lifecycle del bucket para guardar
+  solo la última versión si los archivos reemplazados deben irse de verdad.
+- **El Descargar del visor hace fetch de las urls públicas**, así que permite
+  el origen de tu sitio en las reglas CORS del bucket (`GET`) si los usuarios
+  descargan de ahí; un `<img>` no necesita CORS.
+
 ---
 
 ## Feedback para el desarrollador
@@ -1123,7 +1355,10 @@ Dos niveles, para que una config rota aparezca donde todavía se puede arreglar:
 - **`ScopeError` — lanzado, de inmediato.** Configs que nunca pueden funcionar:
   un scope malformado, un nombre de scope inexistente, ids de slot duplicados,
   un scope privado sobre un provider que no firma, un scope cifrado sin
-  `CryptoHooks`. Fallan al importar o al arrancar, nunca frente a un usuario.
+  `CryptoHooks`, un `compress.format` cuya extensión no lista `accept`, un
+  scope privado con un `cacheControl` `public`, un `naming` único cuyo `path`
+  ignora el nombre, un scope con slots que no es `naming: 'original'`. Fallan
+  al importar o al arrancar, nunca frente a un usuario.
   Los adaptadores de framework lo relanzan en vez de serializarlo al cliente.
 - **Avisos de desarrollo — una vez por caso.** Configs que corren pero
   probablemente no son lo que querías: llamar `upload()` sin estrategia, soltar
@@ -1132,8 +1367,8 @@ Dos niveles, para que una config rota aparezca donde todavía se puede arreglar:
   condicionan el comportamiento.
 
 Las fallas a nivel petición son una tercera familia aparte:
-`StorageRequestError` carga un status HTTP y un mensaje en español seguro de
-mostrar, que los adaptadores de framework convierten a JSON.
+`StorageRequestError` carga un status HTTP y un mensaje seguro de mostrar
+redactado por los labels, que los adaptadores de framework convierten a JSON.
 
 ---
 
