@@ -1,10 +1,18 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import {
+	type MouseEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 import { getMimeType } from '../file'
 import type { UploaderLabels } from '../labels'
 import { useUploaderLabels } from '../react/UploaderProvider'
 import { cn } from './cn'
+import { downloadCrossOrigin, savesDirectly } from './download'
 import { DownloadIcon, ExternalLinkIcon, FileWarningIcon } from './icons'
 import { Kbd } from './Kbd'
 import { useOverlayLayer } from './overlayStack'
@@ -155,6 +163,7 @@ export const FileViewer = ({
 	const [failed, setFailed] = useState(false)
 	// Bumping it re-runs the resolution — the retry button after a failure.
 	const [attempt, setAttempt] = useState(0)
+	const [isDownloading, setIsDownloading] = useState(false)
 	const retry = useCallback(() => setAttempt(previous => previous + 1), [])
 	const panelRef = useRef<HTMLDivElement>(null)
 	const open = file !== null
@@ -295,6 +304,18 @@ export const FileViewer = ({
 	const [canEmbedPdf] = useState(browserEmbedsPdf)
 
 	const view = current ?? lastViewRef.current
+
+	// Except a cross-origin download: browsers drop `download` there and open
+	// the file, so it is fetched into a `blob:` first (the D key included).
+	const handleDownload = (event: MouseEvent<HTMLAnchorElement>) => {
+		if (!url || savesDirectly(url)) return
+		event.preventDefault()
+		if (isDownloading) return
+		setIsDownloading(true)
+		void downloadCrossOrigin(url, view?.fileName).finally(() =>
+			setIsDownloading(false)
+		)
+	}
 	if (!mounted || !view) return null
 	const kind = kindOf(view)
 	// Drives BOTH the branch and the stretch class: the iframe is the only
@@ -338,6 +359,8 @@ export const FileViewer = ({
 							ref={downloadRef}
 							href={url}
 							download={view.fileName}
+							onClick={handleDownload}
+							aria-busy={isDownloading || undefined}
 							aria-label={copy.downloadShort}
 							title={copy.downloadShort}
 							className={ACTION_CLASS}
@@ -435,6 +458,8 @@ export const FileViewer = ({
 									<a
 										href={url}
 										download={view.fileName}
+										onClick={handleDownload}
+										aria-busy={isDownloading || undefined}
 										className={EMPTY_SECONDARY_CLASS}
 									>
 										{copy.downloadShort}
@@ -483,6 +508,8 @@ export const FileViewer = ({
 						<a
 							href={url}
 							download={view.fileName}
+							onClick={handleDownload}
+							aria-busy={isDownloading || undefined}
 							target='_blank'
 							rel='noreferrer'
 							className={cn(EMPTY_PRIMARY_CLASS, 'mt-5 inline-block')}
