@@ -343,3 +343,50 @@ describe('defineScopes validation', () => {
 		).toThrow(ScopeError)
 	})
 })
+
+describe('defineScopes compress.format', () => {
+	const photo = {
+		visibility: 'public',
+		maxBytes: 1 * MB,
+		category: 'image',
+		path: (id: string, file: { name: string }) => `P/${id}/${file.name}`,
+	} satisfies Omit<ScopeConfig, 'accept'>
+
+	// Both sides validate by name, so a `.webp` the scope does not list is a
+	// 422 on every converted upload — a wiring bug, caught at import.
+	it('rejects a format whose extension accept does not list', () => {
+		expect(() =>
+			defineScopes({
+				photo: {
+					...photo,
+					accept: ['png', 'jpg'],
+					compress: { format: 'image/webp' },
+				},
+			})
+		).toThrow(/renames uploads to \.webp.*Add 'webp' to accept/)
+	})
+
+	it('accepts a format the scope lists', () => {
+		expect(() =>
+			defineScopes({
+				photo: {
+					...photo,
+					accept: ['png', 'jpg', 'webp'],
+					compress: { maxWidth: 800, format: 'image/webp' },
+				},
+			})
+		).not.toThrow()
+	})
+
+	it('names the formats it supports when handed another one', () => {
+		expect(() =>
+			defineScopes({
+				photo: {
+					...photo,
+					accept: ['png'],
+					compress: { format: 'image/avif' as 'image/webp' },
+				},
+			})
+		).toThrow(/must be one of image\/webp, image\/jpeg, image\/png/)
+	})
+})

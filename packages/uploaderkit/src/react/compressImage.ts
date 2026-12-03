@@ -1,13 +1,29 @@
+import { COMPRESS_FORMAT_EXTENSIONS } from '../constants'
 import type { CompressOptions } from '../types'
+
 // Formats a canvas can re-encode. GIF would lose animation and SVG would
 // rasterize, so both pass through untouched.
 const COMPRESSIBLE = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
+const encode = (canvas: HTMLCanvasElement, type: string, quality: number) =>
+	new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality))
+
+/** Same base name, the extension of what the bytes now are. */
+const withExtension = (name: string, extension: string): string => {
+	const dot = name.lastIndexOf('.')
+	return `${dot > 0 ? name.slice(0, dot) : name}.${extension}`
+}
+
 /**
  * Client-side image trim before upload: downscale to the scope's box and
- * re-encode at the scope's quality. Re-encoding through a canvas drops EXIF as
- * a side effect — GPS and camera metadata never leave the device, regardless
- * of `stripExif` (a canvas cannot keep it).
+ * re-encode at the scope's quality — in the scope's `format` when it names
+ * one, renamed to match (`photo.png` → `photo.webp`). Re-encoding through a
+ * canvas drops EXIF as a side effect — GPS and camera metadata never leave the
+ * device, regardless of `stripExif` (a canvas cannot keep it).
+ *
+ * A browser that cannot write `format` answers with another type (older
+ * Safari hands back PNG for WebP); those bytes are never labelled as the
+ * format asked for — the file is re-encoded in its own format instead.
  *
  * Falls back to the original file whenever it cannot help: non-compressible
  * formats, environments without `createImageBitmap`, decode failures, or a
@@ -15,7 +31,7 @@ const COMPRESSIBLE = new Set(['image/jpeg', 'image/png', 'image/webp'])
  */
 export const compressImage = async (
 	file: File,
-	{ maxWidth, maxHeight, quality = 0.8 }: CompressOptions
+	{ maxWidth, maxHeight, quality = 0.8, format }: CompressOptions
 ): Promise<File> => {
 	if (!COMPRESSIBLE.has(file.type)) return file
 	if (typeof createImageBitmap !== 'function') return file
@@ -36,12 +52,21 @@ export const compressImage = async (
 		context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
 		bitmap.close()
 
-		const blob = await new Promise<Blob | null>(resolve =>
-			canvas.toBlob(resolve, file.type, quality)
-		)
+		// The blob's own type is the only proof of what was encoded.
+		const target = format && format !== file.type ? format : null
+		const attempt = target ? await encode(canvas, target, quality) : null
+		const converted = target && attempt?.type === target ? attempt : null
+		const blob = converted ?? (await encode(canvas, file.type, quality))
 		if (!blob || blob.size >= file.size) return file
 
-		return new File([blob], file.name, { type: file.type })
+		if (!converted || !target) {
+			return new File([blob], file.name, { type: file.type })
+		}
+		return new File(
+			[blob],
+			withExtension(file.name, COMPRESS_FORMAT_EXTENSIONS[target]),
+			{ type: target }
+		)
 	} catch {
 		return file
 	}

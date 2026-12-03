@@ -1,4 +1,9 @@
-import type { FileCategory, FileCategoryConfig, FileExtension } from './types'
+import type {
+	CompressOptions,
+	FileCategory,
+	FileCategoryConfig,
+	FileExtension,
+} from './types'
 
 export const KB = 1024
 export const MB = 1024 * KB
@@ -145,3 +150,18 @@ export const FILE_CATEGORY_CONFIG: Record<FileCategory, FileCategoryConfig> = {
 		accept: '*/*',
 	},
 }
+
+/**
+ * The extension a converted file is renamed to. Read by the compressor to
+ * rename and by `defineScopes` to demand it in `accept`: validation judges a
+ * file by its name on both sides, so a WebP named `.png` fails the magic
+ * number check and a `.webp` the scope does not list fails the extension one.
+ */
+export const COMPRESS_FORMAT_EXTENSIONS = {
+	'image/webp': 'webp',
+	'image/jpeg': 'jpg',
+	'image/png': 'png',
+} as const satisfies Record<
+	NonNullable<CompressOptions['format']>,
+	FileExtension
+>

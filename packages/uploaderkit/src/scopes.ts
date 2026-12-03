@@ -1,4 +1,4 @@
-import { FILE_CATEGORY_CONFIG } from './constants'
+import { COMPRESS_FORMAT_EXTENSIONS, FILE_CATEGORY_CONFIG } from './constants'
 import { toAcceptAttribute } from './file'
 import type { UploaderLabels } from './labels'
 import type {
@@ -95,6 +95,24 @@ const assertDefinition = (name: string, scope: ScopeConfig): void => {
 		if (notImages.length > 0) {
 			throw new ScopeError(
 				`Scope "${name}": "compress" only applies to images, but it accepts ${notImages.join(', ')}`
+			)
+		}
+	}
+
+	const format = scope.compress?.format
+	if (format !== undefined) {
+		const extension = COMPRESS_FORMAT_EXTENSIONS[format]
+		if (!extension) {
+			throw new ScopeError(
+				`Scope "${name}": compress.format must be one of ${Object.keys(COMPRESS_FORMAT_EXTENSIONS).join(', ')}, received ${String(format)}`
+			)
+		}
+		// Both sides validate by name: without the extension in `accept`, the
+		// server would refuse every file the conversion produced.
+		if (!scope.accept.includes(extension)) {
+			throw new ScopeError(
+				`Scope "${name}": compress.format "${format}" renames uploads to .${extension}, but "accept" lists only ${scope.accept.join(', ')} — ` +
+					`every converted file would be rejected. Add '${extension}' to accept.`
 			)
 		}
 	}

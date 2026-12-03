@@ -109,6 +109,16 @@ export type CompressOptions = {
 	 * coordinates, and a public bucket is the wrong place for them.
 	 */
 	stripExif?: boolean
+	/**
+	 * Re-encode to this format instead of keeping the input's — `'image/webp'`
+	 * turns a heavy PNG or JPEG photo into a fraction of its weight. The file
+	 * is renamed to match (`.webp`, `.jpg`, `.png`), so `accept` must list
+	 * that extension; `defineScopes` throws otherwise. A browser that cannot
+	 * encode the format keeps the input's instead of mislabelling the bytes.
+	 *
+	 * @defaultValue the input file's own format
+	 */
+	format?: 'image/webp' | 'image/jpeg' | 'image/png'
 }
 
 /**
