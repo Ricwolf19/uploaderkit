@@ -92,6 +92,9 @@ export const GalleryUploader = <T extends Record<string, ScopeConfig>>({
 						<img
 							src={file.url}
 							alt={file.fileName}
+							// A grid of persisted photos is mostly below the fold.
+							loading='lazy'
+							decoding='async'
 							className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-105'
 						/>
 						<div className='absolute inset-x-0 bottom-0 flex justify-between gap-1 bg-gradient-to-t from-black/60 to-transparent p-2 opacity-0 transition-opacity duration-200 group-hover:opacity-100'>
@@ -121,6 +124,7 @@ export const GalleryUploader = <T extends Record<string, ScopeConfig>>({
 							<img
 								src={file.preview}
 								alt={file.file.name}
+								decoding='async'
 								className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-105'
 							/>
 						) : null}

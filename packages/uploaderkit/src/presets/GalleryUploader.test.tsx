@@ -100,6 +100,11 @@ describe('GalleryUploader', () => {
 		)
 
 		expect(tiles()).toHaveLength(2)
+		// A grid of persisted photos is mostly below the fold.
+		for (const tile of tiles()) {
+			expect(tile.getAttribute('loading')).toBe('lazy')
+			expect(tile.getAttribute('decoding')).toBe('async')
+		}
 		// The add tile is the dropzone, not an img.
 		expect(screen.getByText('+')).toBeTruthy()
 	})
