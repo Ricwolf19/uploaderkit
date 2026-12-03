@@ -38,7 +38,14 @@ export const createS3Provider = ({
 	name: 's3',
 	capabilities: { signedUrl: true, resumable: false, rangeRead: true },
 
-	put: async ({ key, body, contentType, visibility, metadata }) => {
+	put: async ({
+		key,
+		body,
+		contentType,
+		visibility,
+		metadata,
+		cacheControl,
+	}) => {
 		if (visibility === 'public' && !publicUrl) {
 			throw new Error(
 				's3 provider: a public scope needs the "publicUrl" option — per-object ACLs are blocked on modern buckets, so pass the CDN/public-domain mapping'
@@ -52,6 +59,7 @@ export const createS3Provider = ({
 				Body: body,
 				ContentType: contentType,
 				Metadata: metadata,
+				...(cacheControl ? { CacheControl: cacheControl } : {}),
 			})
 		)
 

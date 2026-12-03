@@ -63,14 +63,23 @@ export const createGcsProvider = ({
 		name: 'gcs',
 		capabilities: { signedUrl: true, resumable: false, rangeRead: true },
 
-		put: async ({ key, body, contentType, visibility, metadata }) => {
+		put: async ({
+			key,
+			body,
+			contentType,
+			visibility,
+			metadata,
+			cacheControl,
+		}) => {
 			const bucket = visibility === 'private' ? privateBucket : publicBucket
 			const file = bucket.file(key)
 
 			await file.save(Buffer.from(body), {
 				contentType,
 				resumable: false,
-				metadata: { metadata },
+				// Object metadata, not a custom tag: GCS serves it as the
+				// `Cache-Control` header. Unset keeps the bucket's default.
+				metadata: { metadata, ...(cacheControl ? { cacheControl } : {}) },
 			})
 
 			if (visibility === 'public') {

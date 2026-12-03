@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createMemoryProvider } from '../adapters/memory'
 import { MB } from '../constants'
@@ -169,6 +169,43 @@ describe('createStorage — upload', () => {
 				file: fileOf('foto.png', PNG_HEADER),
 			})
 		).rejects.toMatchObject({ name: 'StorageRequestError', status: 422 })
+	})
+
+	it("hands the scope's cacheControl to the provider, and nothing when unset", async () => {
+		const scopes = defineScopes({
+			photo: {
+				path: (id, file) => `Photos/${id}/${file.name}`,
+				visibility: 'public',
+				accept: ['png'],
+				maxBytes: 1024,
+				cacheControl: 'public, max-age=31536000, immutable',
+			},
+			plain: {
+				path: (id, file) => `Plain/${id}/${file.name}`,
+				visibility: 'public',
+				accept: ['png'],
+				maxBytes: 1024,
+			},
+		})
+		const provider = createMemoryProvider()
+		const put = vi.spyOn(provider, 'put')
+		const storage = createStorage({ scopes, provider })
+
+		await storage.upload({
+			scope: 'photo',
+			entityId: 'b1',
+			file: fileOf('storefront.png', PNG_HEADER),
+		})
+		await storage.upload({
+			scope: 'plain',
+			entityId: 'b1',
+			file: fileOf('storefront.png', PNG_HEADER),
+		})
+
+		expect(put.mock.calls[0]![0]).toMatchObject({
+			cacheControl: 'public, max-age=31536000, immutable',
+		})
+		expect(put.mock.calls[1]![0]).not.toHaveProperty('cacheControl')
 	})
 
 	it('answers 404 for a scope that does not exist', async () => {

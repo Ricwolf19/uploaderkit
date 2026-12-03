@@ -31,6 +31,9 @@ export const hasStableKey = (scope: ScopeConfig): boolean =>
 	scope.path(PROBE_ENTITY, probeFile('a.png')) ===
 	scope.path(PROBE_ENTITY, probeFile('b.png'))
 
+/** `public` as a directive, not as a substring of another one. */
+const PUBLIC_DIRECTIVE = /(^|,)\s*public\s*(,|$)/i
+
 /**
  * The mode a scope runs in when it does not name one.
  *
@@ -115,6 +118,19 @@ const assertDefinition = (name: string, scope: ScopeConfig): void => {
 					`every converted file would be rejected. Add '${extension}' to accept.`
 			)
 		}
+	}
+
+	// A signed url is a promise that access expires; a shared cache told to
+	// keep the response would serve it past the signature.
+	if (
+		scope.visibility === 'private' &&
+		scope.cacheControl !== undefined &&
+		PUBLIC_DIRECTIVE.test(scope.cacheControl)
+	) {
+		throw new ScopeError(
+			`Scope "${name}" is private but its cacheControl "${scope.cacheControl}" lets shared caches keep what a signed url served. ` +
+				"Use 'private, …' or drop cacheControl."
+		)
 	}
 
 	if (scope.maxFiles !== undefined) {

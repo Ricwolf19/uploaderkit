@@ -203,6 +203,7 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 			contentType: scope.encrypt ? 'application/octet-stream' : file.type,
 			visibility: scope.visibility,
 			metadata: scope.metadata,
+			...(scope.cacheControl ? { cacheControl: scope.cacheControl } : {}),
 		})
 
 		// Orphan sweep AFTER a successful put: the new object must exist before

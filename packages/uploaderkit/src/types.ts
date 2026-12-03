@@ -181,6 +181,14 @@ export type ScopeConfig = {
 	retention?: string
 	/** Free-form tags forwarded to the provider when it supports metadata. */
 	metadata?: Record<string, string>
+	/**
+	 * `Cache-Control` the provider stores on every object of this scope, e.g.
+	 * `'public, max-age=31536000, immutable'`. Safe to make long: a stored url
+	 * carries `?v={checksum}`, so new content is a new url. Unset by default,
+	 * which leaves the provider's own default in place. A private scope may
+	 * not carry `public` — `defineScopes` throws.
+	 */
+	cacheControl?: string
 }
 
 export type ScopeRegistry<T extends Record<string, ScopeConfig>> = {
@@ -215,6 +223,11 @@ export type PutInput = {
 	contentType: string
 	visibility: Visibility
 	metadata?: Record<string, string>
+	/**
+	 * The scope's `cacheControl`, for providers that store object headers.
+	 * Absent when the scope sets none — leave the provider's default alone.
+	 */
+	cacheControl?: string
 }
 
 /**

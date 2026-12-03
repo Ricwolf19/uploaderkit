@@ -14,6 +14,48 @@ const mockedClient = (answer: () => unknown = () => ({})) => {
 	return { client: { send } as unknown as S3Client, send }
 }
 
+const input = {
+	key: 'Photos/b1/storefront.webp',
+	body: new Uint8Array([1, 2, 3]),
+	contentType: 'image/webp',
+	visibility: 'public' as const,
+}
+
+describe('s3 provider — put', () => {
+	const setup = () => {
+		const { client, send } = mockedClient()
+		const provider = createS3Provider({
+			client,
+			bucket: 'media',
+			// Public: the private branch would presign against a real client.
+			publicUrl: key => `https://cdn.test/${key}`,
+		})
+		return { provider, sent: () => send.mock.calls[0]![0].input }
+	}
+
+	it('sends cacheControl as the object CacheControl', async () => {
+		const { provider, sent } = setup()
+
+		await provider.put({
+			...input,
+			cacheControl: 'public, max-age=31536000, immutable',
+		})
+
+		expect(sent()).toMatchObject({
+			Key: 'Photos/b1/storefront.webp',
+			CacheControl: 'public, max-age=31536000, immutable',
+		})
+	})
+
+	it("leaves the bucket's default alone when the scope sets none", async () => {
+		const { provider, sent } = setup()
+
+		await provider.put(input)
+
+		expect(sent()).not.toHaveProperty('CacheControl')
+	})
+})
+
 describe('s3 provider — list', () => {
 	const page = (
 		keys: string[],

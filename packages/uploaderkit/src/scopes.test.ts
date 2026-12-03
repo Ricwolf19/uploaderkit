@@ -390,3 +390,54 @@ describe('defineScopes compress.format', () => {
 		).toThrow(/must be one of image\/webp, image\/jpeg, image\/png/)
 	})
 })
+
+describe('defineScopes cacheControl', () => {
+	const scope = {
+		accept: ['png'],
+		maxBytes: 1 * MB,
+		path: (id: string, file: { name: string }) => `P/${id}/${file.name}`,
+	} satisfies Omit<ScopeConfig, 'visibility'>
+
+	// A shared cache told to keep a signed response serves it past expiry.
+	it('rejects a public directive on a private scope', () => {
+		expect(() =>
+			defineScopes({
+				secret: {
+					...scope,
+					visibility: 'private',
+					cacheControl: 'max-age=600, Public',
+				},
+			})
+		).toThrow(ScopeError)
+	})
+
+	it('reads public as a directive, not as a substring of another one', () => {
+		expect(() =>
+			defineScopes({
+				secret: {
+					...scope,
+					visibility: 'private',
+					cacheControl: 'private, max-age=600, x-not-public',
+				},
+			})
+		).not.toThrow()
+	})
+
+	it('accepts a private directive on a private scope and anything on a public one', () => {
+		expect(() =>
+			defineScopes({
+				secret: {
+					...scope,
+					visibility: 'private',
+					cacheControl: 'private, max-age=600',
+				},
+				open: {
+					...scope,
+					path: (id: string, file: { name: string }) => `Q/${id}/${file.name}`,
+					visibility: 'public',
+					cacheControl: 'public, max-age=31536000, immutable',
+				},
+			})
+		).not.toThrow()
+	})
+})
