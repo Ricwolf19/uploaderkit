@@ -119,6 +119,25 @@ describe('useUploader — maxBytes after compression', () => {
 		expect(onError).toHaveBeenCalledWith(tooLarge(3 * KB))
 	})
 
+	// Stripping can grow a small photo; the cap is judged on what travels,
+	// never on the original it replaced.
+	it('judges a stripped copy that outgrew the original', async () => {
+		const original = fileOf('home.png', 'image/png', PNG, 900)
+		const stripped = fileOf('home.webp', 'image/webp', WEBP, 1_500)
+		vi.mocked(compressImage).mockResolvedValue(stripped)
+		const { result, strategy } = setup('photo')
+
+		await act(() => result.current.addFiles([original]))
+		expect(result.current.files[0]).toMatchObject({ status: 'idle' })
+		await act(() => result.current.upload())
+
+		expect(strategy).not.toHaveBeenCalled()
+		expect(result.current.files[0]).toMatchObject({
+			status: 'error',
+			error: tooLarge(1_500),
+		})
+	})
+
 	it('reads only the capped head of a deferred file at selection', async () => {
 		const original = fileOf('storefront.png', 'image/png', PNG, 3 * KB)
 		const fullRead = vi.spyOn(original, 'arrayBuffer')

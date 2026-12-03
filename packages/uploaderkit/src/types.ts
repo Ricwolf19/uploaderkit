@@ -105,8 +105,13 @@ export type CompressOptions = {
 	/** 0–1. Ignored by formats without lossy encoding. */
 	quality?: number
 	/**
-	 * Drop EXIF metadata. Defaults to true: camera photos carry GPS
-	 * coordinates, and a public bucket is the wrong place for them.
+	 * Drop EXIF and every other metadata block. Defaults to true: camera
+	 * photos carry GPS coordinates, and a public bucket is the wrong place for
+	 * them. The re-encoded copy then travels even when it is not smaller,
+	 * unless the original provably carries no metadata. `false` lets the
+	 * original travel, metadata included, whenever the copy is not smaller.
+	 * Formats the browser cannot re-encode (GIF, SVG, HEIC outside Safari)
+	 * always travel as they are.
 	 */
 	stripExif?: boolean
 	/**

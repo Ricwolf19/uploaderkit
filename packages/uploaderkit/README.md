@@ -551,7 +551,9 @@ WebP, under `compress`, in a browser that can decode it) is held to `maxBytes`
 **after** compression, right before it travels — a 6 MB phone shot that
 leaves at 400 KB is not refused for a weight it never uploads with. Every
 other check still runs on selection, and a photo still too heavy after
-compression fails with the same message. The server checks what it receives.
+compression fails with the same message — including a small one whose
+stripped copy came out heavier than the original (see
+[Image compression](#image-compression)). The server checks what it receives.
 
 Messages come from the [labels](#labels--every-string-is-replaceable) and are
 user-safe by design; the failure lands in `files[i].error` and in `onError`.
@@ -565,11 +567,24 @@ canvas before the strategy sees them:
 compress: { maxWidth: 512, maxHeight: 512, quality: 0.8, stripExif: true }
 ```
 
-EXIF is dropped as an inherent side effect of the re-encode — camera photos
-carry GPS coordinates, and a public bucket is the wrong place for them. The
-pipeline falls back to the original file whenever it cannot help (or when the
-result is not smaller), so it never fails an upload. `compressImage(file,
-options)` is exported for one-off use.
+The re-encode drops EXIF, XMP and every other metadata block — camera photos
+carry GPS coordinates, and a public bucket is the wrong place for them.
+
+- **With `stripExif` (the default) the stripped copy travels even when it is
+  not smaller.** The original is kept only when it is lighter **and**
+  provably carries no metadata: every block of its JPEG, PNG or WebP
+  container is pixel data. A small photo never slips through with its
+  location because re-encoding would not have shrunk it.
+- **`stripExif: false`** lets the original travel, metadata included,
+  whenever the copy is not smaller. A re-encoded copy never keeps metadata:
+  a canvas cannot.
+- **Stripping needs the re-encode.** GIF and SVG (which a canvas would
+  flatten), a format the browser cannot decode (HEIC outside Safari) and a
+  browser without `createImageBitmap` send the original as it is, metadata
+  included. Leave those formats out of `accept` on a scope that must strip.
+
+The pipeline never fails an upload. `compressImage(file, options)` is
+exported for one-off use.
 
 `format` re-encodes into another format — `'image/webp'`, `'image/jpeg'` or
 `'image/png'` — which is what makes a PNG photo light (PNG ignores `quality`):
@@ -607,8 +622,9 @@ export const scopes = defineScopes({
   request: those bytes are re-encoded in the input's own format and keep its
   name, exactly as without `format`.
 - A file already in the output format is not renamed, GIF and SVG pass
-  through untouched, and the "not smaller → keep the original" rule still
-  compares against the original file.
+  through untouched, and the size rule above (a lighter original wins only
+  when it provably carries no metadata) still compares against the original
+  file.
 - Under `useSlottedUploader` the slot file is renamed too (`logo.png` →
   `logo.webp`). Slots recover their file by id, so that is transparent; but
   a `path` built from the name writes a new key the first time a scope gains

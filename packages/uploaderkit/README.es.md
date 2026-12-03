@@ -537,8 +537,10 @@ WebP, bajo `compress`, en un navegador que la sepa decodificar) se mide contra
 `maxBytes` **después** de comprimir, justo antes de viajar — una foto de
 celular de 6 MB que sale en 400 KB no se rechaza por un peso con el que nunca
 sube. Los demás chequeos siguen corriendo al seleccionar, y una foto que sigue
-pesando de más tras comprimir falla con el mismo mensaje. El servidor revisa
-lo que recibe.
+pesando de más tras comprimir falla con el mismo mensaje — incluida una chica
+cuya copia sin metadatos salió más pesada que el original (ver
+[Compresión de imágenes](#compresión-de-imágenes)). El servidor revisa lo que
+recibe.
 
 Los mensajes salen de los [labels](#labels--todo-el-copy-es-reemplazable) y son
 seguros de mostrar al usuario por diseño; la falla aterriza en
@@ -553,11 +555,26 @@ un canvas antes de que la estrategia las vea:
 compress: { maxWidth: 512, maxHeight: 512, quality: 0.8, stripExif: true }
 ```
 
-El EXIF se pierde como efecto colateral inherente al reencode — las fotos de
-cámara traen coordenadas GPS, y un bucket público es el peor lugar para eso. El
-pipeline cae de vuelta al archivo original siempre que no puede ayudar (o
-cuando el resultado no es más chico), así que nunca hace fallar una subida.
-`compressImage(file, options)` se exporta para usos sueltos.
+El reencode elimina el EXIF, el XMP y cualquier otro bloque de metadatos — las
+fotos de cámara traen coordenadas GPS, y un bucket público es el peor lugar
+para eso.
+
+- **Con `stripExif` (el default) la copia sin metadatos viaja aunque no sea
+  más chica.** El original solo se conserva cuando pesa menos **y** se puede
+  probar que no trae metadatos: cada bloque de su contenedor JPEG, PNG o WebP
+  es de píxeles. Una foto chica nunca se cuela con su ubicación porque
+  reencodearla no la habría achicado.
+- **`stripExif: false`** deja viajar el original, metadatos incluidos,
+  siempre que la copia no sea más chica. Una copia reencodeada nunca conserva
+  metadatos: un canvas no puede.
+- **Quitar metadatos requiere el reencode.** GIF y SVG (que un canvas
+  aplanaría), un formato que el navegador no sabe decodificar (HEIC fuera de
+  Safari) y un navegador sin `createImageBitmap` mandan el original tal cual,
+  metadatos incluidos. Deja esos formatos fuera del `accept` de un scope que
+  debe limpiarlos.
+
+El pipeline nunca hace fallar una subida. `compressImage(file, options)` se
+exporta para usos sueltos.
 
 `format` reencodea a otro formato — `'image/webp'`, `'image/jpeg'` o
 `'image/png'` — que es lo que aligera una foto PNG (PNG ignora `quality`):
@@ -597,8 +614,9 @@ export const scopes = defineScopes({
   blob, nunca en lo pedido: esos bytes se reencodean en el formato propio de la
   entrada y conservan su nombre, igual que sin `format`.
 - Un archivo que ya está en el formato de salida no se renombra, GIF y SVG
-  pasan intactos, y la regla "si no es más chico → el original" sigue
-  comparando contra el archivo original.
+  pasan intactos, y la regla de tamaño de arriba (un original más ligero gana
+  solo si se puede probar que no trae metadatos) sigue comparando contra el
+  archivo original.
 - Bajo `useSlottedUploader` el archivo del slot también se renombra
   (`logo.png` → `logo.webp`). Los slots recuperan su archivo por id, así que
   es transparente; pero un `path` construido con el nombre escribe una key

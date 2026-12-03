@@ -1,5 +1,6 @@
 import { COMPRESS_FORMAT_EXTENSIONS } from '../constants'
 import type { CompressOptions } from '../types'
+import { isMetadataFree } from './imageMetadata'
 
 // Formats a canvas can re-encode. GIF would lose animation and SVG would
 // rasterize, so both pass through untouched.
@@ -26,20 +27,33 @@ const withExtension = (name: string, extension: string): string => {
  * Client-side image trim before upload: downscale to the scope's box and
  * re-encode at the scope's quality — in the scope's `format` when it names
  * one, renamed to match (`photo.png` → `photo.webp`). Re-encoding through a
- * canvas drops EXIF as a side effect — GPS and camera metadata never leave the
- * device, regardless of `stripExif` (a canvas cannot keep it).
+ * canvas drops EXIF, XMP and every other metadata block: a canvas cannot keep
+ * them.
+ *
+ * So with `stripExif` (the default) the re-encoded copy travels even when it
+ * is not smaller — the original would carry its GPS along — unless the
+ * original provably holds no metadata ({@link isMetadataFree}), in which case
+ * the lighter file wins. `stripExif: false` lets the original travel whenever
+ * the copy is not smaller, metadata included.
  *
  * A browser that cannot write `format` answers with another type (older
  * Safari hands back PNG for WebP); those bytes are never labelled as the
  * format asked for — the file is re-encoded in its own format instead.
  *
- * Falls back to the original file whenever it cannot help: non-compressible
- * formats, environments without `createImageBitmap`, decode failures, or a
- * "compressed" result that came out larger.
+ * Falls back to the original file, metadata included, only where it cannot
+ * re-encode at all: formats a canvas would flatten (GIF, SVG) or does not
+ * take (HEIC), environments without `createImageBitmap`, decode or encode
+ * failures. It never fails an upload.
  */
 export const compressImage = async (
 	file: File,
-	{ maxWidth, maxHeight, quality = 0.8, format }: CompressOptions
+	{
+		maxWidth,
+		maxHeight,
+		quality = 0.8,
+		stripExif = true,
+		format,
+	}: CompressOptions
 ): Promise<File> => {
 	if (!canCompress(file)) return file
 
@@ -64,7 +78,16 @@ export const compressImage = async (
 		const attempt = target ? await encode(canvas, target, quality) : null
 		const converted = target && attempt?.type === target ? attempt : null
 		const blob = converted ?? (await encode(canvas, file.type, quality))
-		if (!blob || blob.size >= file.size) return file
+		if (!blob) return file
+		// Not smaller: the original only wins when sending it cannot leak what
+		// the scope asked to strip.
+		if (
+			blob.size >= file.size &&
+			(!stripExif ||
+				isMetadataFree(new Uint8Array(await file.arrayBuffer()), file.type))
+		) {
+			return file
+		}
 
 		if (!converted || !target) {
 			return new File([blob], file.name, { type: file.type })
