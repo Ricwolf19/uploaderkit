@@ -12,8 +12,13 @@ import { getMimeType } from '../file'
 import type { UploaderLabels } from '../labels'
 import { useUploaderLabels } from '../react/UploaderProvider'
 import { cn } from './cn'
-import { downloadCrossOrigin, savesDirectly } from './download'
-import { DownloadIcon, ExternalLinkIcon, FileWarningIcon } from './icons'
+import { downloadCrossOrigin, isSameOrigin, savesDirectly } from './download'
+import {
+	DownloadIcon,
+	ExternalLinkIcon,
+	FileWarningIcon,
+	PrinterIcon,
+} from './icons'
 import { Kbd } from './Kbd'
 import { useOverlayLayer } from './overlayStack'
 import { lockBodyScroll, unlockBodyScroll } from './scrollLock'
@@ -37,7 +42,7 @@ const EMPTY_PRIMARY_CLASS =
 const EMPTY_SECONDARY_CLASS =
 	'focus-visible:ring-ui-ring rounded-ui cursor-pointer border border-white/20 px-4 py-2 text-sm text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:outline-none'
 
-/** Shared chrome of the header actions, so the three stay one control strip. */
+/** Shared chrome of the header actions, so they stay one control strip. */
 const ACTION_CLASS =
 	'focus-visible:ring-ui-ring rounded-ui inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-white/10 px-3 py-1.5 text-xs whitespace-nowrap text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:outline-none'
 
@@ -72,6 +77,13 @@ export type FileViewerProps = {
 		file: ViewableFile
 		retry: () => void
 	}) => ReactNode
+	/**
+	 * Offer a Print action (and `P`) for an embedded PDF. It only appears where
+	 * this page may script the frame: a `blob:` it minted or its own origin —
+	 * resolve a foreign url through `createBlobUrlResolver` to get there.
+	 * @defaultValue true
+	 */
+	printable?: boolean
 	labels?: Partial<UploaderLabels>
 }
 
@@ -140,8 +152,9 @@ const Chevron = ({ direction }: { direction: 'left' | 'right' }) => (
 )
 
 /**
- * Full-screen file preview: images zoomed to fit, PDFs embedded, anything
- * else offered as a download — no more blind new-tab jumps. Pass `files` and
+ * Full-screen file preview: images zoomed to fit, PDFs embedded (and
+ * printable from the header when the frame is same-origin), anything else
+ * offered as a download — no more blind new-tab jumps. Pass `files` and
  * it becomes a gallery: side arrows, ←/→ on the keyboard, a position counter.
  * Used internally by `Uploader` and `SlottedUploader`, and exported standalone
  * so any screen can preview the `StoredFile`s it persisted.
@@ -155,11 +168,16 @@ export const FileViewer = ({
 	files,
 	resolveUrl,
 	renderError,
+	printable = true,
 	labels,
 }: FileViewerProps) => {
 	const copy = useUploaderLabels(labels)
 	const coarse = useCoarsePointer()
 	const [url, setUrl] = useState<string | null>(null)
+	// The url the frame finished loading: printing earlier prints a blank
+	// page. Reset with `url`, so a new file — or the same one reopened, in a
+	// fresh frame — waits for its own load.
+	const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
 	const [failed, setFailed] = useState(false)
 	// Bumping it re-runs the resolution — the retry button after a failure.
 	const [attempt, setAttempt] = useState(0)
@@ -217,6 +235,7 @@ export const FileViewer = ({
 		// Before the early return: closing the viewer nulls `current`, and that
 		// is exactly when the last blob has to go.
 		releaseObjectUrl()
+		setLoadedUrl(null)
 		if (!current) {
 			setUrl(null)
 			setFailed(false)
@@ -266,6 +285,8 @@ export const FileViewer = ({
 	// from a handler would mean re-deriving `download` and popup rules.
 	const downloadRef = useRef<HTMLAnchorElement>(null)
 	const openTabRef = useRef<HTMLAnchorElement>(null)
+	const printRef = useRef<HTMLButtonElement>(null)
+	const frameRef = useRef<HTMLIFrameElement>(null)
 
 	useEffect(() => {
 		if (!open) return
@@ -288,6 +309,7 @@ export const FileViewer = ({
 			const key = event.key.toLowerCase()
 			if (key === 'd') downloadRef.current?.click()
 			if (key === 'o') openTabRef.current?.click()
+			if (key === 'p') printRef.current?.click()
 		}
 		// Capture phase: it must run BEFORE any bubble-phase dialog handler.
 		window.addEventListener('keydown', onKey, true)
@@ -323,6 +345,22 @@ export const FileViewer = ({
 	// a failed PDF's message to the top edge.
 	const showsPdf = kind === 'pdf' && canEmbedPdf && !failed && !!url
 	const hasGallery = list !== null && list.length > 1
+	// Only the embedded frame prints, never the download card, and only when
+	// its document is ours to script: a foreign one throws on `print()`.
+	const canPrint =
+		printable && showsPdf && loadedUrl === url && isSameOrigin(url)
+
+	const print = () => {
+		const frame = frameRef.current?.contentWindow
+		try {
+			frame?.focus()
+			frame?.print()
+		} catch {
+			// Same-origin by url, foreign by redirect: the tab's own PDF
+			// toolbar still prints, so the press is never a dead end.
+			openTabRef.current?.click()
+		}
+	}
 
 	const arrow =
 		'absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-all duration-200 hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-ui-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-25'
@@ -351,7 +389,7 @@ export const FileViewer = ({
 						{cursor + 1} / {list.length}
 					</span>
 				)}
-				{/* Three actions plus a title do not fit a phone, so a coarse
+				{/* Up to four actions plus a title do not fit a phone, so a coarse
 				    pointer gets glyphs and the labels move to `aria-label`. */}
 				{url && (
 					<>
@@ -387,6 +425,18 @@ export const FileViewer = ({
 							)}
 						</a>
 					</>
+				)}
+				{canPrint && (
+					<button
+						ref={printRef}
+						type='button'
+						onClick={print}
+						aria-label={copy.print}
+						title={copy.print}
+						className={ACTION_CLASS}
+					>
+						{coarse ? <PrinterIcon className='h-4 w-4' /> : copy.print}
+					</button>
 				)}
 				<button
 					type='button'
@@ -486,8 +536,10 @@ export const FileViewer = ({
 					/>
 				) : showsPdf ? (
 					<iframe
+						ref={frameRef}
 						src={url}
 						title={view.fileName ?? 'PDF'}
+						onLoad={() => setLoadedUrl(url)}
 						// Best effort: a cross-origin 404 usually renders the
 						// browser's own error page inside the frame and fires
 						// `load`, so this catches only the cases it can.
@@ -538,6 +590,11 @@ export const FileViewer = ({
 								<Kbd>O</Kbd> {copy.openInTab}
 							</span>
 						</>
+					)}
+					{canPrint && (
+						<span className='flex items-center gap-1.5'>
+							<Kbd>P</Kbd> {copy.print}
+						</span>
 					)}
 					{hasGallery && (
 						<span className='flex items-center gap-1.5'>

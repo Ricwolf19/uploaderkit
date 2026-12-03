@@ -58,6 +58,24 @@ export const ExternalLinkIcon = ({ className }: { className?: string }) => (
 	</svg>
 )
 
+/** Viewer header: print the embedded PDF. */
+export const PrinterIcon = ({ className }: { className?: string }) => (
+	<svg
+		viewBox='0 0 24 24'
+		fill='none'
+		stroke='currentColor'
+		strokeWidth='1.75'
+		strokeLinecap='round'
+		strokeLinejoin='round'
+		className={className}
+		aria-hidden
+	>
+		<path d='M7 9V3h10v6' />
+		<path d='M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2' />
+		<path d='M7 14h10v7H7z' />
+	</svg>
+)
+
 /** Viewer: the preview could not be rendered. */
 export const FileWarningIcon = ({ className }: { className?: string }) => (
 	<svg

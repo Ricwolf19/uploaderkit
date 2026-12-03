@@ -68,6 +68,8 @@ export type UploaderLabels = {
 	openInTab: string
 	/** Header action; the long `download` names a file, this labels a button. */
 	downloadShort: string
+	/** Viewer: print the embedded PDF. */
+	print: string
 	/** Viewer: close button. */
 	close: string
 	/** Viewer: formats without an inline preview. */
@@ -163,6 +165,7 @@ export const ES_LABELS: UploaderLabels = {
 	viewerRetry: 'Reintentar',
 	openInTab: 'Abrir en pestaña',
 	downloadShort: 'Descargar',
+	print: 'Imprimir',
 	close: 'Cerrar',
 	noPreview: 'Este formato no tiene vista previa',
 	download: fileName => `Descargar ${fileName}`,
@@ -230,6 +233,7 @@ export const DEFAULT_LABELS: UploaderLabels = {
 	viewerRetry: 'Retry',
 	openInTab: 'Open in tab',
 	downloadShort: 'Download',
+	print: 'Print',
 	close: 'Close',
 	noPreview: 'This format has no preview',
 	download: fileName => `Download ${fileName}`,
