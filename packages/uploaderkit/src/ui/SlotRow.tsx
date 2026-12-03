@@ -82,7 +82,9 @@ export const SlotRow = ({
 			}}
 			onDrop={onDrop}
 			className={cn(
-				'rounded-ui animate-ui-fade-in flex items-center gap-3 border text-sm transition-all duration-200',
+				// Wraps: three text actions plus the badge outgrow a phone-width row,
+				// and without it they pushed past the border.
+				'rounded-ui animate-ui-fade-in flex flex-wrap items-center gap-x-3 gap-y-2 border text-sm transition-all duration-200',
 				size === 'sm' ? 'p-1.5' : 'p-2',
 				dropping
 					? 'border-ui-primary bg-ui-primary-soft ring-ui-ring scale-[1.01] ring-2'
@@ -112,7 +114,9 @@ export const SlotRow = ({
 				size={size}
 			/>
 
-			<div className='min-w-0 flex-1'>
+			{/* A floor, not `min-w-0` alone: with a zero basis the text always
+			    "fits" the first line, and the actions stay there squeezing it. */}
+			<div className='min-w-32 flex-1'>
 				<p className='text-ui-fg truncate font-medium'>{definition.label}</p>
 				{pending?.status === 'error' ? (
 					<p className='text-ui-danger text-xs'>{pending.error}</p>
@@ -151,48 +155,55 @@ export const SlotRow = ({
 					event.target.value = ''
 				}}
 			/>
-			{dropping && (
-				<span className='bg-ui-primary text-ui-primary-fg rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap'>
-					{occupied ? copy.dropToReplace : copy.upload}
-				</span>
-			)}
-			{!dropping && filled && !uploading && (
-				<button
-					type='button'
-					onClick={onView}
-					className={cn(action, 'text-ui-primary hover:bg-ui-primary-soft')}
-				>
-					{copy.view}
-				</button>
-			)}
-			{uploading ? (
-				<button
-					type='button'
-					onClick={onAbort}
-					className={cn(action, 'text-ui-muted hover:bg-ui-surface-muted')}
-				>
-					{copy.cancel}
-				</button>
-			) : dropping ? null : (
-				<>
+			{/* One group, so the actions move to their own line together,
+			    right-aligned, when the row is too narrow for them. */}
+			<div className='ml-auto flex shrink-0 items-center gap-3'>
+				{dropping && (
+					<span className='bg-ui-primary text-ui-primary-fg rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap'>
+						{occupied ? copy.dropToReplace : copy.upload}
+					</span>
+				)}
+				{!dropping && filled && !uploading && (
 					<button
 						type='button'
-						onClick={() => inputRef.current?.click()}
+						onClick={onView}
 						className={cn(action, 'text-ui-primary hover:bg-ui-primary-soft')}
 					>
-						{occupied ? copy.replace : copy.upload}
+						{copy.view}
 					</button>
-					{occupied && (
+				)}
+				{uploading ? (
+					<button
+						type='button'
+						onClick={onAbort}
+						className={cn(action, 'text-ui-muted hover:bg-ui-surface-muted')}
+					>
+						{copy.cancel}
+					</button>
+				) : dropping ? null : (
+					<>
 						<button
 							type='button'
-							onClick={onRemove}
-							className={cn(action, 'text-ui-muted hover:bg-ui-surface-muted')}
+							onClick={() => inputRef.current?.click()}
+							className={cn(action, 'text-ui-primary hover:bg-ui-primary-soft')}
 						>
-							{copy.remove}
+							{occupied ? copy.replace : copy.upload}
 						</button>
-					)}
-				</>
-			)}
+						{occupied && (
+							<button
+								type='button'
+								onClick={onRemove}
+								className={cn(
+									action,
+									'text-ui-muted hover:bg-ui-surface-muted'
+								)}
+							>
+								{copy.remove}
+							</button>
+						)}
+					</>
+				)}
+			</div>
 		</div>
 	)
 }
