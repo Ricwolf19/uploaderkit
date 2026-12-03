@@ -43,7 +43,15 @@ table — or the path resolves in the bundler and fails in Node.
   preview in a full-screen modal (esc/backdrop close, scroll lock); other
   formats offer a download. `resolveViewUrl` lets private scopes re-sign an
   expired URL right before rendering. Both uploaders embed it; it is also
-  exported standalone.
+  exported standalone. Print calls `print()` on the PDF frame's own window,
+  so it exists only where the page may script that frame — embedded path,
+  loaded, same origin or a `blob:` it minted. A foreign url hides it rather
+  than fetching (bucket CORS, no credentials to foreign origins); the blob
+  resolver is the way in. Download is the reverse case: browsers ignore
+  `download` on a foreign url and open it, so `ui/download.ts` fetches it
+  bare into a `blob:` and falls back to a tab when CORS refuses.
+  `Uploader`'s `imagePreview` reuses `kindOf`, so a row and the viewer never
+  disagree about what is a picture.
 - **The hook owns state, the strategy owns transport** — `react/types.ts`.
   `UploadStrategy` receives `(file, scope, entityId, { onProgress, signal })`
   and must reject with an `AbortError`-named error on abort; the hook maps that
@@ -58,7 +66,20 @@ table — or the path resolves in the bundler and fails in Node.
   `'entity'` (sweep the entity's prefix after a successful put) or `'key'`.
   Two configs are refused at `defineScopes`: an entity-wide replace on a
   collection, and two scopes whose folders overlap — an avatar upload must
-  never be able to delete the same user's documents.
+  never be able to delete the same user's documents. The sweep itself lists
+  `{prefix}/` and keeps only keys inside it — `server/storage.ts`. Providers
+  list by raw string, so `Users/u1` alone would also match `Users/u10/…`.
+- **Naming is the scope's, the id is the server's** — `src/file.ts`
+  (`nameUpload`) and `src/scopes.ts` (`resolveKey`). `naming` turns the file
+  name into the key's last segment (`'original'`, `'unique'`,
+  `'readable-unique'`) and `path` receives it as its third argument, already
+  sanitized. `createStorage.upload` resolves the key once, so the id is
+  minted on the server and a client can neither pick nor reuse it;
+  `StoredFile.fileName` keeps the user's name. `defineScopes` refuses a
+  unique policy whose `path` ignores `name`, and `useSlottedUploader` refuses
+  any policy but `'original'`. `rename` names the file, it never makes a key
+  unique. `name` is optional in `path`'s type only so a two-argument call
+  stays valid; the kit always passes it.
 - **Arity lives on the scope** — `maxFiles` in the registry, not `multiple` at
   the call site. The server reads it to decide whether an upload sweeps, so a
   component that disagreed would be the same drift the shared contract exists
@@ -74,10 +95,32 @@ table — or the path resolves in the bundler and fails in Node.
   serializing it to the client.
 - **Encrypted objects are stored as `application/octet-stream`** so nothing
   ever tries to render ciphertext; `read()` decrypts on the way out.
+- **`cacheControl` rides `PutInput`** — `types.ts`, optional, so every
+  existing provider still fits. GCS maps it to object metadata, S3 to
+  `CacheControl`, memory ignores it. A private scope with a `public`
+  directive is a `ScopeError`: a shared cache would outlive the signature.
+- **The S3 adapter speaks the subset every backend accepts** —
+  `adapters/s3.ts`. No ACL, no SSE header, one `PutObject` per upload, every
+  listing page followed. `client` takes an `S3Client` or its config; a config
+  with a custom `endpoint` is built with both checksum settings at
+  `'WHEN_REQUIRED'`, because the SDK's default `x-amz-checksum-*` headers are
+  AWS's own protocol. A client the app built is used as is (duck-typed, never
+  `instanceof`, so a second SDK copy is not wrapped twice).
 - **Compression is canvas re-encode** — `react/compressImage.ts`. Downscale +
   quality per the scope's `compress`; EXIF (GPS, camera) is dropped as an
   inherent side effect. Falls back to the original file whenever it cannot
-  help; never fails an upload.
+  help; never fails an upload. `compress.format` converts and RENAMES the
+  extension, because validation judges a file by its name on both sides;
+  the blob's own `type` is the proof of what was encoded (older Safari hands
+  back PNG for WebP), so a mismatch re-encodes in the input's format instead
+  of mislabelling bytes. `defineScopes` throws when `accept` lacks the output
+  extension.
+- **`maxBytes` is judged on what travels** — `react/useUploader.ts`. A file
+  `canCompress` will shrink skips only the size check at `addFiles` (the core
+  validator sees it capped, bytes included), and `uploadOne` re-runs
+  `validateForScope` with the same labels on the compressed payload before
+  the strategy. Everything else is checked on selection; the server still
+  enforces the cap on what it receives.
 - **XHR, not fetch, for uploads** — `react/strategy.ts`. `fetch` still has no
   usable upload progress in browsers.
 - **One machine, two presentations** — `react/useSlottedUploader.ts` wraps
@@ -89,8 +132,8 @@ table — or the path resolves in the bundler and fails in Node.
   `value`/`onChange`; `landedRef` merges uploads the parent has not absorbed
   yet, so two quick drops cannot race the controlled state into losing one.
 - **One component per file, primitives shared** — `ui/` is `FileTypeBadge`,
-  `ProgressBar`, `Dropzone`, `FileItem`, `StoredFileItem`, `SlotRow`,
-  `FileViewer`, each in its own file, composed by `Uploader` and
+  `ProgressBar`, `Dropzone`, `FileItem`, `StoredFileItem`, `StoredImage`,
+  `SlotRow`, `FileViewer`, each in its own file, composed by `Uploader` and
   `SlottedUploader`. Only the two uploaders plus `Dropzone`, `FileItem` and
   `FileViewer` are exported from `ui.ts`; the rest stay internal so the public
   surface does not grow with every layout detail.
@@ -179,8 +222,11 @@ Two tiers:
 - **`ScopeError` (throw, eager)** — configs that can never work: malformed
   scope, unknown scope name, duplicate slot ids, private scope on a
   non-signing provider, encrypted scope without CryptoHooks, a sweeping scope
-  behind more than one slot (filling one would delete the rest). They fail at
-  import/boot, never in front of a user.
+  behind more than one slot (filling one would delete the rest), a
+  `compress.format` whose extension `accept` lacks, a private scope with a
+  `public` cacheControl, a unique `naming` whose `path` ignores the name, a
+  slotted scope whose `naming` is not `'original'`. They fail at import/boot,
+  never in front of a user.
 - **`warnDev(key, message)` (`src/warn.ts`)** — configs that run but not as
   meant: upload without a strategy, multi-file drop in single mode, slot
   extensions outside the scope. Dev-only, once per key, prefixed
@@ -258,10 +304,12 @@ through the trusted publisher (no token in CI).
 
 ## 6. Known pitfalls
 
-| Date       | Severity | Pitfall                                                                                                                                                                                                                                             | Reference                    |
-| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| 2026-08-14 | med      | `StorageProvider.get/delete/signedUrl` receive only the key, so the GCS adapter probes the private bucket first and falls back to public. Fix is to add visibility to the read ops of `StorageProvider`, a breaking change to the provider contract | `src/adapters/gcs.ts`        |
-| 2026-08-14 | low      | `compressImage` cannot honour `stripExif: false` — canvas re-encode always drops metadata. Flag it if a scope ever needs EXIF preserved                                                                                                             | `src/react/compressImage.ts` |
-| 2026-08-14 | low      | react/@google-cloud/storage are devDeps only for typechecking; depcruise exempts `npm-peer` from the dev-dep rule to allow this                                                                                                                     | `.dependency-cruiser.cjs`    |
-| 2026-08-14 | med      | `dragleave` fires on a wrapper when the pointer enters its own child, so a boolean drag flag flickers. Count depth instead — `Dropzone`, `SlotRow` and the playground's drop-anywhere all do                                                        | `src/ui/Dropzone.tsx`        |
-| 2026-08-14 | med      | A hidden `<input>` inside a clickable wrapper recurses: `input.click()` bubbles back to the wrapper, which calls it again. Browsers cut it short, happy-dom blows the stack. Keep the `stopPropagation` guard                                       | `src/ui/Dropzone.tsx`        |
+| Date       | Severity | Pitfall                                                                                                                                                                                                                                                                 | Reference                    |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 2026-08-14 | med      | `StorageProvider.get/delete/signedUrl` receive only the key, so the GCS adapter probes the private bucket first and falls back to public. Fix is to add visibility to the read ops of `StorageProvider`, a breaking change to the provider contract                     | `src/adapters/gcs.ts`        |
+| 2026-08-14 | low      | `compressImage` cannot honour `stripExif: false` — canvas re-encode always drops metadata. Flag it if a scope ever needs EXIF preserved                                                                                                                                 | `src/react/compressImage.ts` |
+| 2026-08-14 | low      | react/@google-cloud/storage are devDeps only for typechecking; depcruise exempts `npm-peer` from the dev-dep rule to allow this                                                                                                                                         | `.dependency-cruiser.cjs`    |
+| 2026-08-14 | med      | `dragleave` fires on a wrapper when the pointer enters its own child, so a boolean drag flag flickers. Count depth instead — `Dropzone`, `SlotRow` and the playground's drop-anywhere all do                                                                            | `src/ui/Dropzone.tsx`        |
+| 2026-08-14 | med      | A hidden `<input>` inside a clickable wrapper recurses: `input.click()` bubbles back to the wrapper, which calls it again. Browsers cut it short, happy-dom blows the stack. Keep the `stopPropagation` guard                                                           | `src/ui/Dropzone.tsx`        |
+| 2026-12-03 | high     | The entity sweep listed `prefix` as a raw string, so `Users/u1` also matched `Users/u10/…` and `logo` matched `logos/…`: one entity's upload could delete another's files. It lists `{prefix}/` and filters by segment now                                              | `src/server/storage.ts`      |
+| 2026-12-03 | med      | AWS SDK v3 (since early 2025) adds `x-amz-checksum-crc32` to puts and `x-amz-checksum-mode` to signed reads. Some S3-compatible APIs reject them; a config-built client with a custom `endpoint` turns both to `'WHEN_REQUIRED'`. Not verified against a live B2 bucket | `src/adapters/s3.ts`         |
