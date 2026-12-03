@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { UploaderLabels } from '../labels'
 import { validateForScope } from '../scopes'
-import type { ScopeConfig, ScopeRegistry } from '../types'
+import type { FileLike, ScopeConfig, ScopeRegistry } from '../types'
 import type { StoredFile } from '../types'
 import { warnDev } from '../warn'
-import { compressImage } from './compressImage'
+import { canCompress, compressImage } from './compressImage'
 import type { UploaderFile, UploadStrategy } from './types'
 import { useUploaderLabels } from './UploaderProvider'
 
@@ -98,6 +98,28 @@ const revokePreview = (file: UploaderFile) => {
 	if (file.preview) URL.revokeObjectURL(file.preview)
 }
 
+/**
+ * Whether `maxBytes` waits for compression: the scope compresses and this
+ * browser can re-encode the file. `addFiles` defers on it and `uploadOne`
+ * judges the deferred size on it, so the two never disagree.
+ */
+const defersSize = (config: ScopeConfig, file: File): boolean =>
+	config.compress !== undefined && canCompress(file)
+
+/**
+ * The file as the size check sees it while compression is still ahead: never
+ * over the cap. Name, type and leading bytes stay the real ones, so every
+ * other check the core runs (empty file, extension, magic number) still
+ * judges it now. The bytes are capped too: the core checks size first so an
+ * oversized file is never read, and lifting the size must not lift that.
+ */
+const withinCap = (file: File, maxBytes: number): FileLike => ({
+	name: file.name,
+	type: file.type,
+	size: Math.min(file.size, maxBytes),
+	arrayBuffer: () => file.slice(0, maxBytes).arrayBuffer(),
+})
+
 const normalizeRetry = (retry: number | RetryOptions | undefined) => {
 	const options =
 		typeof retry === 'number' ? { attempts: retry } : (retry ?? {})
@@ -153,7 +175,9 @@ const runPool = async <T, R>(
  * screen needs and wire `addFiles` to an input or a drop zone.
  *
  * Validation runs here with the same `validateForScope` the server runs, so
- * the user sees the rejection before any byte leaves the machine.
+ * the user sees the rejection before any byte leaves the machine. One check
+ * waits: a photo the scope compresses is held to `maxBytes` after compression,
+ * right before it travels, since that is the weight the server will see.
  */
 export const useUploader = <T extends Record<string, ScopeConfig>>({
 	scopes,
@@ -211,6 +235,15 @@ export const useUploader = <T extends Record<string, ScopeConfig>>({
 				const payload = config.compress
 					? await compressImage(target.file, config.compress)
 					: target.file
+
+				// The size `addFiles` deferred is judged here, on what will travel
+				// — by the same validator and the same copy, so the message is the
+				// one the server would answer. It also covers a rename the
+				// conversion made.
+				if (defersSize(config, target.file)) {
+					const checked = await validateForScope(scopes, scope, payload, copy)
+					if (!checked.valid) throw new Error(checked.message)
+				}
 
 				// Compression runs once; only the transport retries.
 				for (let attempt = 1; ; attempt++) {
@@ -297,9 +330,18 @@ export const useUploader = <T extends Record<string, ScopeConfig>>({
 				)
 			}
 
+			// A photo the scope will compress is judged on `maxBytes` after
+			// compression (in `uploadOne`): a 6 MB phone shot that leaves at
+			// 400 KB must not be refused for a weight it never travels with.
+			const config = scopes.get(scope)
 			const next: UploaderFile[] = []
 			for (const file of batch) {
-				const result = await validateForScope(scopes, scope, file, copy)
+				const result = await validateForScope(
+					scopes,
+					scope,
+					defersSize(config, file) ? withinCap(file, config.maxBytes) : file,
+					copy
+				)
 				next.push({
 					id: createId(),
 					file,

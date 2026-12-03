@@ -5,6 +5,14 @@ import type { CompressOptions } from '../types'
 // rasterize, so both pass through untouched.
 const COMPRESSIBLE = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
+/**
+ * Whether `compressImage` can actually re-encode this file here: a format the
+ * canvas writes, in an environment that can decode it. `useUploader` reads it
+ * to judge `maxBytes` after compression instead of on the original.
+ */
+export const canCompress = (file: { type: string }): boolean =>
+	COMPRESSIBLE.has(file.type) && typeof createImageBitmap === 'function'
+
 const encode = (canvas: HTMLCanvasElement, type: string, quality: number) =>
 	new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality))
 
@@ -33,8 +41,7 @@ export const compressImage = async (
 	file: File,
 	{ maxWidth, maxHeight, quality = 0.8, format }: CompressOptions
 ): Promise<File> => {
-	if (!COMPRESSIBLE.has(file.type)) return file
-	if (typeof createImageBitmap !== 'function') return file
+	if (!canCompress(file)) return file
 
 	try {
 		const bitmap = await createImageBitmap(file)
