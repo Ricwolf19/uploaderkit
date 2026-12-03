@@ -96,13 +96,24 @@ export const createS3Provider = ({
 			{ expiresIn }
 		),
 
+	// One page holds at most 1000 keys. The sweep deletes what this
+	// returns, so a truncated listing would leave the rest behind.
 	list: async prefix => {
-		const result = await client.send(
-			new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix })
-		)
-		return (result.Contents ?? []).map(object => ({
-			key: object.Key ?? '',
-			size: object.Size ?? 0,
-		}))
+		const objects: { key: string; size: number }[] = []
+		let token: string | undefined
+		do {
+			const page = await client.send(
+				new ListObjectsV2Command({
+					Bucket: bucket,
+					Prefix: prefix,
+					...(token ? { ContinuationToken: token } : {}),
+				})
+			)
+			for (const object of page.Contents ?? []) {
+				objects.push({ key: object.Key ?? '', size: object.Size ?? 0 })
+			}
+			token = page.IsTruncated ? page.NextContinuationToken : undefined
+		} while (token)
+		return objects
 	},
 })
