@@ -1,5 +1,35 @@
 # Changelog
 
+## [2.1.0](https://github.com/Ricwolf19/uploaderkit/compare/uploaderkit-2.0.0...uploaderkit-2.1.0) (2026-12-03)
+
+
+### Features
+
+* **adapters:** build s3-compatible clients from config ([cf56b3a](https://github.com/Ricwolf19/uploaderkit/commit/cf56b3ac2771d6977b9b43f97ea700b6c0eba788))
+* **react:** convert compressed images to another format ([19ad672](https://github.com/Ricwolf19/uploaderkit/commit/19ad67249d8c35b767c394023781d0f4fd396740))
+* **react:** judge maxBytes after compression ([d598d48](https://github.com/Ricwolf19/uploaderkit/commit/d598d48c3c8f98146c1e7c3b9d809d6b0b38796d))
+* **scopes:** name uploads readable or unique ([b95c62a](https://github.com/Ricwolf19/uploaderkit/commit/b95c62abd994069ddf470297fbaad2ee3f793e74))
+* **scopes:** store a scope's cacheControl per object ([9c39ab8](https://github.com/Ricwolf19/uploaderkit/commit/9c39ab8863660bd2e7d284f5fb81a2ed31857598))
+* **ui:** export StoredFileItem from uploaderkit/ui ([ec82941](https://github.com/Ricwolf19/uploaderkit/commit/ec8294150ede1b6f587ec57d54507b8ba914711d))
+* **ui:** preview stored images inline ([8c379b3](https://github.com/Ricwolf19/uploaderkit/commit/8c379b3698a61900d02c8c78b06362e298b4dfc8))
+* **ui:** print embedded pdfs from the viewer ([160785f](https://github.com/Ricwolf19/uploaderkit/commit/160785f3aedb7ccd19625a7fa1ad34fd9c01fa89))
+
+
+### Bug Fixes
+
+* **adapters:** follow every page of an s3 listing ([56fad92](https://github.com/Ricwolf19/uploaderkit/commit/56fad92c8794ed68cbc3f0b6fdac9a353da8ad5f))
+* **package:** require node 20 for global web crypto ([a888018](https://github.com/Ricwolf19/uploaderkit/commit/a888018daa5ebc0c8818a432eb5fdd77cfef485b))
+* **react:** strip exif even when the copy is not smaller ([2353a0c](https://github.com/Ricwolf19/uploaderkit/commit/2353a0c76129fd153b33c7d7f0f771638c231c60))
+* **server:** close cross-entity access through request keys ([2cec766](https://github.com/Ricwolf19/uploaderkit/commit/2cec7662bb11b48999da8013ebbda71db08ff5c1))
+* **server:** sweep only the entity's own folder ([f70368f](https://github.com/Ricwolf19/uploaderkit/commit/f70368f538fcfb9f2399997008b02ea9a5b6cd98))
+* **ui:** download cross-origin files, never open them ([ab5dd90](https://github.com/Ricwolf19/uploaderkit/commit/ab5dd902dafe5c7bfa304b412ddb171abe0c3eca))
+* **ui:** wrap slot row actions on narrow screens ([c8a0b47](https://github.com/Ricwolf19/uploaderkit/commit/c8a0b47e2714cf75faa962cdf50a9d8f1c1ab08e))
+
+
+### Performance Improvements
+
+* **presets:** load and decode gallery tiles lazily ([6f6fe68](https://github.com/Ricwolf19/uploaderkit/commit/6f6fe68fa3824043681b317894a27ee0fe3786c4))
+
 ## [2.0.0](https://github.com/Ricwolf19/uploaderkit/compare/uploaderkit-1.0.0...uploaderkit-2.0.0) (2026-09-13)
 
 
