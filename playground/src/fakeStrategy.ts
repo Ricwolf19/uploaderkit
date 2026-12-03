@@ -56,7 +56,7 @@ export const createFakeStrategy = ({
 						return
 					}
 					const written = bucket?.store.put(
-						bucket.scopes.get(scope),
+						bucket.scopes,
 						scope,
 						entityId,
 						file

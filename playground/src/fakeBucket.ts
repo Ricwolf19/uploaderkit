@@ -1,5 +1,5 @@
-import type { ScopeConfig, StoredFile } from 'uploaderkit'
-import { resolveReplaceMode, resolveScopePrefix } from 'uploaderkit'
+import type { ScopeRegistry, StoredFile } from 'uploaderkit'
+import { resolveKey, resolveReplaceMode, resolveScopePrefix } from 'uploaderkit'
 
 /**
  * The server's storage, minus the network.
@@ -8,11 +8,12 @@ import { resolveReplaceMode, resolveScopePrefix } from 'uploaderkit'
  * teaches the wrong thing: it cannot show a sweep, and its keys do not match
  * the scope's `path`. This mirrors what `createStorage.upload` does — resolve
  * the key from the registry, then apply the scope's replace mode — so what the
- * playground displays is what a real bucket would hold.
+ * playground displays is what a real bucket would hold — a unique `naming`
+ * included, since `resolveKey` mints its id here exactly as the server does.
  */
 export type FakeBucket = {
 	put(
-		scope: ScopeConfig,
+		scopes: ScopeRegistry<never>,
 		name: string,
 		entityId: string,
 		file: File
@@ -33,8 +34,9 @@ export const createFakeBucket = (): FakeBucket => {
 		`${file.size.toString(16)}${file.lastModified.toString(16)}`.slice(0, 16)
 
 	return {
-		put: (scope, name, entityId, file) => {
-			const key = scope.path(entityId, {
+		put: (scopes, name, entityId, file) => {
+			const scope = scopes.get(name)
+			const key = resolveKey(scopes, name, entityId, {
 				name: file.name,
 				size: file.size,
 				type: file.type,

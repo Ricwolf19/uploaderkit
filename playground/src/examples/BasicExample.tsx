@@ -32,7 +32,9 @@ export const BasicExample = () => {
 					<Hint>
 						La zona registra el atajo <strong>⌘U / Ctrl+U</strong> — pruébalo:
 						abre el picker sin tocar el mouse. El hint <kbd>⌘U</kbd> dentro de
-						la zona viene del package (prop <code>shortcut</code>).
+						la zona viene del package (prop <code>shortcut</code>). Sube un PDF
+						y ábrelo con <strong>View</strong>: el visor lo imprime con{' '}
+						<strong>Print</strong> o con <kbd>P</kbd>.
 					</Hint>
 				</>
 			}

@@ -9,6 +9,7 @@ import { FormExample } from '../examples/FormExample'
 import { GalleryExample } from '../examples/GalleryExample'
 import { HeadlessExample } from '../examples/HeadlessExample'
 import { MultipleExample } from '../examples/MultipleExample'
+import { PhotoExample } from '../examples/PhotoExample'
 import { ReplaceExample } from '../examples/ReplaceExample'
 import { ResolverExample } from '../examples/ResolverExample'
 import { RetryExample } from '../examples/RetryExample'
@@ -102,6 +103,13 @@ export const DEMO_GROUPS: DemoGroup[] = [
 				label: 'Compresión',
 				blurb: 'Downscale + strip de EXIF vía el compress del scope.',
 				render: CompressionExample,
+			},
+			{
+				id: 'photo',
+				label: 'Foto en WebP',
+				blurb:
+					'format WebP, tope tras comprimir, key única y la foto guardada a la vista.',
+				render: PhotoExample,
 			},
 			{
 				id: 'retry',

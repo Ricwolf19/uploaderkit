@@ -26,6 +26,25 @@ export const demoScopes = defineScopes({
 		category: 'image',
 		compress: { maxWidth: 512, quality: 0.75 },
 	},
+	// A storefront photo: re-encoded to WebP (so `accept` lists webp), held
+	// to maxBytes AFTER compression — a 5 MB phone shot leaves well under 1 MB
+	// — stored under a fresh id on every upload, and cached for a year. The
+	// unique key is what makes `immutable` safe: no key ever gets new bytes.
+	'demo-photo': {
+		naming: 'unique',
+		path: (id, _file, name) => `Demo/${id}/photo/${name}`,
+		visibility: 'public',
+		accept: ['png', 'jpg', 'jpeg', 'webp'],
+		maxBytes: 1 * MB,
+		category: 'image',
+		compress: {
+			maxWidth: 800,
+			maxHeight: 800,
+			quality: 0.85,
+			format: 'image/webp',
+		},
+		cacheControl: 'public, max-age=31536000, immutable',
+	},
 	'demo-strict-pdf': {
 		path: (id, file) => `Demo/${id}/strict/${file.name}`,
 		visibility: 'private',
