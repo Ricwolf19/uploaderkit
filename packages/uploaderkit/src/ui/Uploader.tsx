@@ -94,6 +94,15 @@ export type UploaderProps<T extends Record<string, ScopeConfig>> = Omit<
 	confirmRemove?: boolean | { title?: string; message?: string }
 	/** Fresh URL right before previewing — for private scopes whose signed url expired. */
 	resolveViewUrl?: (file: ViewableFile) => Promise<string>
+	/**
+	 * Draw each persisted image inline, above its row — the picture itself at
+	 * 4:3, lazy-loaded, opening the viewer on click — so a form shows the photo
+	 * without a click. Images are told by MIME type or extension; every other
+	 * file keeps the plain row, as does a picture that fails to load. With
+	 * `resolveViewUrl` the picture renders through it, so private scopes work.
+	 * @defaultValue false
+	 */
+	imagePreview?: boolean
 	/** Mobile camera shortcut, forwarded to the dropzone's input. */
 	capture?: 'user' | 'environment'
 	/** Compact paddings and glyphs everywhere. @defaultValue 'md' */
@@ -140,6 +149,7 @@ export const Uploader = <T extends Record<string, ScopeConfig>>({
 	onRemoveStored,
 	confirmRemove,
 	resolveViewUrl,
+	imagePreview = false,
 	capture,
 	size = 'md',
 	icon,
@@ -227,6 +237,8 @@ export const Uploader = <T extends Record<string, ScopeConfig>>({
 					file={file}
 					onView={() => viewer.open(file)}
 					onRemove={requestRemove}
+					imagePreview={imagePreview}
+					resolveUrl={resolveViewUrl}
 					size={size}
 					labels={options.labels}
 				/>

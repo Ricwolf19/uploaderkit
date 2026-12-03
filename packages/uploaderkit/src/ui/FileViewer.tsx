@@ -69,7 +69,12 @@ export type FileViewerProps = {
 
 type Kind = 'image' | 'pdf' | 'other'
 
-const kindOf = (file: ViewableFile): Kind => {
+/**
+ * How a file renders: by its MIME type, else by its name's extension. Shared
+ * with the uploader's inline preview so a row and the viewer never disagree
+ * about what is a picture. Not re-exported from `ui.ts`.
+ */
+export const kindOf = (file: ViewableFile): Kind => {
 	const mime = file.mimeType || getMimeType(file.fileName ?? file.url)
 	if (mime.startsWith('image/')) return 'image'
 	if (mime === 'application/pdf') return 'pdf'

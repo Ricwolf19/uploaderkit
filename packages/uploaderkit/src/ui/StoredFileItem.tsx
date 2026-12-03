@@ -4,12 +4,21 @@ import { useUploaderLabels } from '../react/UploaderProvider'
 import type { StoredFile } from '../types'
 import { cn } from './cn'
 import { FileTypeBadge } from './FileTypeBadge'
+import { kindOf, type ViewableFile } from './FileViewer'
+import { StoredImage } from './StoredImage'
+
+const FRAME =
+	'border-ui-border bg-ui-surface-subtle rounded-ui animate-ui-fade-in border text-sm'
 
 export type StoredFileItemProps = {
 	file: StoredFile
 	onView: () => void
 	/** Omitted when the screen does not let the user detach a persisted file. */
 	onRemove?: (file: StoredFile) => void
+	/** Draw an image's picture above the row. @defaultValue false */
+	imagePreview?: boolean
+	/** Resolves the url that picture renders — the viewer's, for private scopes. */
+	resolveUrl?: (file: ViewableFile) => Promise<string>
 	/** @defaultValue 'md' */
 	size?: 'sm' | 'md'
 	labels?: Partial<UploaderLabels>
@@ -19,20 +28,25 @@ export type StoredFileItemProps = {
  * One row for a file the app has already persisted: extension chip, name,
  * size, and the actions to preview or forget it. The settled counterpart of
  * `FileItem`, which tracks a file that is still going through the machine.
+ * With `imagePreview`, an image also shows its picture above the row.
  */
 export const StoredFileItem = ({
 	file,
 	onView,
 	onRemove,
+	imagePreview = false,
+	resolveUrl,
 	size = 'md',
 	labels,
 }: StoredFileItemProps) => {
 	const copy = useUploaderLabels(labels)
+	const pictured = imagePreview && kindOf(file) === 'image'
 
-	return (
+	const row = (
 		<div
 			className={cn(
-				'border-ui-border bg-ui-surface-subtle rounded-ui animate-ui-fade-in flex items-center gap-3 border text-sm',
+				'flex items-center gap-3',
+				!pictured && FRAME,
 				size === 'sm' ? 'p-1.5' : 'p-2'
 			)}
 		>
@@ -59,6 +73,20 @@ export const StoredFileItem = ({
 					{copy.remove}
 				</button>
 			)}
+		</div>
+	)
+
+	if (!pictured) return row
+
+	return (
+		<div className={cn(FRAME, 'overflow-hidden')}>
+			<StoredImage
+				file={file}
+				onOpen={onView}
+				resolveUrl={resolveUrl}
+				title={copy.view}
+			/>
+			{row}
 		</div>
 	)
 }
