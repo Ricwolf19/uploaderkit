@@ -32,6 +32,7 @@ export {
 	SlottedUploader,
 	type SlottedUploaderProps,
 } from './ui/SlottedUploader'
+export { StoredFileItem, type StoredFileItemProps } from './ui/StoredFileItem'
 export {
 	Uploader,
 	type UploaderFilesSlot,

@@ -1379,7 +1379,7 @@ the framework adapters map to JSON.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `uploaderkit`                 | `defineScopes`, `validateForScope`, `resolveKey`, `toAcceptAttribute`, `formatFileSize`, `KB`/`MB`/`GB`, `ScopeError`, `DEFAULT_LABELS`/`ES_LABELS`, types |
 | `uploaderkit/react`           | `useUploader`, `useSlottedUploader`, `createXhrUploadStrategy`, `compressImage`, slot matchers, types                                                      |
-| `uploaderkit/ui`              | `Uploader`, `SlottedUploader`, `Dropzone`, `FileItem`, `FileViewer`, `ConfirmDialog`, `cn`                                                                 |
+| `uploaderkit/ui`              | `Uploader`, `SlottedUploader`, `Dropzone`, `FileItem`, `StoredFileItem`, `FileViewer`, `ConfirmDialog`, `cn`                                               |
 | `uploaderkit/server`          | `createStorage`, `createAesGcmCrypto`, `StorageRequestError`, types                                                                                        |
 | `uploaderkit/server/express`  | `createExpressStorageHandlers` — structural handlers for an Express app that owns multer                                                                   |
 | `uploaderkit/server/next`     | `createNextStorageHandlers` — App Router handlers over the Fetch API                                                                                       |

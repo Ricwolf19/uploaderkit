@@ -1390,7 +1390,7 @@ redactado por los labels, que los adaptadores de framework convierten a JSON.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `uploaderkit`                 | `defineScopes`, `validateForScope`, `resolveKey`, `toAcceptAttribute`, `formatFileSize`, `KB`/`MB`/`GB`, `ScopeError`, `DEFAULT_LABELS`/`ES_LABELS`, tipos |
 | `uploaderkit/react`           | `useUploader`, `useSlottedUploader`, `createXhrUploadStrategy`, `compressImage`, matchers de slot, tipos                                                   |
-| `uploaderkit/ui`              | `Uploader`, `SlottedUploader`, `Dropzone`, `FileItem`, `FileViewer`, `ConfirmDialog`, `cn`                                                                 |
+| `uploaderkit/ui`              | `Uploader`, `SlottedUploader`, `Dropzone`, `FileItem`, `StoredFileItem`, `FileViewer`, `ConfirmDialog`, `cn`                                               |
 | `uploaderkit/server`          | `createStorage`, `createAesGcmCrypto`, `StorageRequestError`, tipos                                                                                        |
 | `uploaderkit/server/express`  | `createExpressStorageHandlers` — handlers estructurales para una app de Express que es dueña de multer                                                     |
 | `uploaderkit/server/next`     | `createNextStorageHandlers` — handlers de App Router sobre la Fetch API                                                                                    |
