@@ -286,6 +286,69 @@ describe('replace', () => {
 		expect(await storage.list('Entities/e2/logo')).toHaveLength(1)
 	})
 
+	// A provider lists by raw string: `Users/u1` alone also matches
+	// `Users/u10/…`, so the sweep must judge the folder by whole segments.
+	it('never reaches an entity whose id starts with this one', async () => {
+		const scopes = defineScopes({
+			avatar: {
+				path: (id, file) => `Users/${id}/${file.name}`,
+				visibility: 'public',
+				accept: ['png'],
+				maxBytes: 1024 * 1024,
+			},
+		})
+		const storage = createStorage({ scopes, provider: createMemoryProvider() })
+		await storage.upload({
+			scope: 'avatar',
+			entityId: 'u10',
+			file: fileOf('ten.png', PNG_HEADER),
+		})
+
+		const { replaced } = await storage.upload({
+			scope: 'avatar',
+			entityId: 'u1',
+			file: fileOf('one.png', PNG_HEADER),
+		})
+
+		expect(replaced).toEqual([])
+		expect((await storage.list('Users/')).map(object => object.key)).toEqual([
+			'Users/u10/ten.png',
+			'Users/u1/one.png',
+		])
+	})
+
+	it('never reaches a sibling folder whose name starts with this one', async () => {
+		const scopes = defineScopes({
+			logo: {
+				path: (id, file) => `Entities/${id}/logo/${file.name}`,
+				visibility: 'public',
+				accept: ['png'],
+				maxBytes: 1024 * 1024,
+			},
+			logos: {
+				maxFiles: 10,
+				path: (id, file) => `Entities/${id}/logos/${file.name}`,
+				visibility: 'public',
+				accept: ['png'],
+				maxBytes: 1024 * 1024,
+			},
+		})
+		const storage = createStorage({ scopes, provider: createMemoryProvider() })
+		await storage.upload({
+			scope: 'logos',
+			entityId: 'e1',
+			file: fileOf('kept.png', PNG_HEADER),
+		})
+
+		await storage.upload({
+			scope: 'logo',
+			entityId: 'e1',
+			file: fileOf('logo.png', PNG_HEADER),
+		})
+
+		expect(await storage.list('Entities/e1/logos/')).toHaveLength(1)
+	})
+
 	it('never reaches a sibling scope of the same entity', async () => {
 		const storage = storageOf()
 		await storage.upload({

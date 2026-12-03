@@ -212,9 +212,12 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 		// failing it over.
 		const replaced: string[] = []
 		if (resolveReplaceMode(scope) === 'entity') {
-			const prefix = resolveScopePrefix(scope, entityId)
-			const stale = (await provider.list(prefix)).filter(
-				object => object.key !== put.key
+			// A folder, judged by whole segments like every other prefix check:
+			// a provider lists by raw string, and `Users/u1` alone would also
+			// match `Users/u10/…` — another entity's files.
+			const folder = `${resolveScopePrefix(scope, entityId).replace(/\/+$/, '')}/`
+			const stale = (await provider.list(folder)).filter(
+				object => object.key.startsWith(folder) && object.key !== put.key
 			)
 			await Promise.all(
 				stale.map(object =>

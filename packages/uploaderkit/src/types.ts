@@ -155,7 +155,8 @@ export type ScopeConfig = {
 	 */
 	replace?: ReplaceMode
 	/**
-	 * Objects an `'entity'` replace may delete. Defaults to the folder of the
+	 * The folder an `'entity'` replace may sweep, matched by whole segments:
+	 * `Users/u1` never reaches `Users/u10/…`. Defaults to the folder of the
 	 * resolved key. Set it when that folder is shared with another scope.
 	 */
 	prefix?: (entityId: string) => string
