@@ -146,6 +146,19 @@ export const useSlottedUploader = <T extends Record<string, ScopeConfig>>({
 			)
 		}
 
+		// The slot contract is an overwrite: `{slot}.{ext}` lands on the key its
+		// previous file holds. A unique name never does, and a scope with
+		// several slots never sweeps, so each replacement would leave the old
+		// file behind.
+		const naming = scopes.get(scope).naming ?? 'original'
+		if (naming !== 'original') {
+			throw new ScopeError(
+				`useSlottedUploader: scope "${scope}" names uploads "${naming}", but a slot replaces its file ` +
+					'by overwriting {slot}.{ext} and a unique key never lands there again. ' +
+					"Slotted scopes keep naming 'original'."
+			)
+		}
+
 		const accepted = scopes.get(scope).accept
 		for (const slot of slots) {
 			const outside = slot.extensions.filter(

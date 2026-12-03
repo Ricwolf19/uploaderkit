@@ -1,8 +1,9 @@
 import { COMPRESS_FORMAT_EXTENSIONS, FILE_CATEGORY_CONFIG } from './constants'
-import { toAcceptAttribute } from './file'
+import { nameUpload, toAcceptAttribute } from './file'
 import type { UploaderLabels } from './labels'
 import type {
 	FileLike,
+	FileNaming,
 	ReplaceMode,
 	ScopeConfig,
 	ScopeRegistry,
@@ -26,10 +27,28 @@ const probeFile = (name: string): FileLike => ({
 	arrayBuffer: async () => new ArrayBuffer(0),
 })
 
+/** The key `path` builds for a file whose segment is `name` already. */
+const probeKey = (scope: ScopeConfig, entityId: string, name: string) =>
+	scope.path(entityId, probeFile(name), name)
+
 /** True when `path` returns the same key whatever the file is called. */
 export const hasStableKey = (scope: ScopeConfig): boolean =>
-	scope.path(PROBE_ENTITY, probeFile('a.png')) ===
-	scope.path(PROBE_ENTITY, probeFile('b.png'))
+	probeKey(scope, PROBE_ENTITY, 'a.png') ===
+	probeKey(scope, PROBE_ENTITY, 'b.png')
+
+/**
+ * True when the key follows the segment the kit hands `path`, not only
+ * `file.name` — the one place a unique policy's id can reach the key.
+ */
+const readsName = (scope: ScopeConfig): boolean =>
+	scope.path(PROBE_ENTITY, probeFile('a.png'), 'a.png') !==
+	scope.path(PROBE_ENTITY, probeFile('a.png'), 'b.png')
+
+const FILE_NAMINGS: readonly FileNaming[] = [
+	'original',
+	'unique',
+	'readable-unique',
+]
 
 /** `public` as a directive, not as a substring of another one. */
 const PUBLIC_DIRECTIVE = /(^|,)\s*public\s*(,|$)/i
@@ -55,8 +74,7 @@ export const resolveScopePrefix = (
 	scope: ScopeConfig,
 	entityId: string
 ): string =>
-	scope.prefix?.(entityId) ??
-	dirname(scope.path(entityId, probeFile('probe.bin')))
+	scope.prefix?.(entityId) ?? dirname(probeKey(scope, entityId, 'probe.bin'))
 
 /** `a` contains `b`, counting only whole path segments. */
 const containsPath = (a: string, b: string) => b === a || b.startsWith(`${a}/`)
@@ -120,6 +138,24 @@ const assertDefinition = (name: string, scope: ScopeConfig): void => {
 		}
 	}
 
+	if (scope.naming !== undefined) {
+		if (!FILE_NAMINGS.includes(scope.naming)) {
+			throw new ScopeError(
+				`Scope "${name}": "naming" must be one of ${FILE_NAMINGS.join(', ')}, received ${String(scope.naming)}`
+			)
+		}
+		// The id travels only in the segment handed to `path`: a key built
+		// from `file.name` drops it, and every upload lands on the same key —
+		// the overwrite the policy exists to prevent.
+		if (scope.naming !== 'original' && !readsName(scope)) {
+			throw new ScopeError(
+				`Scope "${name}" declares naming "${scope.naming}" but its path ignores the name it is handed, ` +
+					'so the id would be dropped and uploads would overwrite each other. ' +
+					"End the key with path's third argument: (id, file, name) => `Docs/{id}/{name}`."
+			)
+		}
+	}
+
 	// A signed url is a promise that access expires; a shared cache told to
 	// keep the response would serve it past the signature.
 	if (
@@ -179,7 +215,7 @@ const assertNoSweepCollision = (scopes: Record<string, ScopeConfig>): void => {
 
 		for (const [otherName, other] of entries) {
 			if (otherName === name) continue
-			const otherKey = other.path(PROBE_ENTITY, probeFile('probe.bin'))
+			const otherKey = probeKey(other, PROBE_ENTITY, 'probe.bin')
 			if (!containsPath(prefix, otherKey)) continue
 
 			throw new ScopeError(
@@ -200,7 +236,9 @@ const assertNoSweepCollision = (scopes: Record<string, ScopeConfig>): void => {
  * not on the first upload. That includes the two replace mistakes no runtime
  * check could recover from — an entity-wide replace on a collection, and two
  * scopes whose folders overlap, where an avatar upload would delete the same
- * user's documents.
+ * user's documents — plus a unique `naming` whose path drops the id, a
+ * `compress.format` outside `accept`, and a private scope whose
+ * `cacheControl` lets shared caches keep it.
  */
 export const defineScopes = <T extends Record<string, ScopeConfig>>(
 	scopes: T
@@ -291,20 +329,29 @@ const escapesPrefix = (key: string): boolean =>
 	key.split('/').some(segment => segment === '..' || segment === '.')
 
 /**
- * Resolves the storage key for an upload.
+ * Resolves the storage key for an upload: the scope's `naming` builds the
+ * file's segment and `path` places it.
  *
- * The guard is a backstop, not a sanitizer: it refuses a key rather than
- * rewriting one, because a client computing the same key to decide replace
- * mode would then disagree with the server. Run {@link sanitizeFileName}
- * inside the scope's `path()` and both sides stay identical.
+ * A unique policy mints a new id on every call — call it once per upload, or
+ * pass `id` to reproduce a key. The traversal guard is a backstop, not a
+ * sanitizer: it refuses a key rather than rewriting one, because a client
+ * computing the same key to decide replace mode would then disagree with the
+ * server. The segment `path` receives is already sanitized, so a path that
+ * ends in it never has anything to refuse.
  */
 export const resolveKey = <T extends Record<string, ScopeConfig>>(
 	registry: ScopeRegistry<T>,
 	name: string,
 	entityId: string,
-	file: FileLike
+	file: FileLike,
+	id?: string
 ): string => {
-	const key = registry.get(name).path(entityId, file)
+	const scope = registry.get(name)
+	const key = scope.path(
+		entityId,
+		file,
+		nameUpload(file.name, scope.naming, id)
+	)
 	if (escapesPrefix(key)) {
 		throw new ScopeError(`Scope "${name}" produced an unsafe key: ${key}`)
 	}

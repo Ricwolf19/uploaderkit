@@ -53,6 +53,7 @@ export type {
 	FileCategoryConfig,
 	FileExtension,
 	FileLike,
+	FileNaming,
 	ImageExtension,
 	KeyExtension,
 	ProviderCapabilities,

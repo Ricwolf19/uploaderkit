@@ -384,3 +384,30 @@ describe('useSlottedUploader — sweeping scopes', () => {
 		).not.toThrow()
 	})
 })
+
+describe('useSlottedUploader — unique naming', () => {
+	it('refuses a scope whose uploads never land on their own key again', () => {
+		const unique = defineScopes({
+			identity: {
+				maxFiles: 4,
+				naming: 'unique',
+				path: (id, _file, name) => `Co/${id}/identity/${name}`,
+				visibility: 'public',
+				accept: ['png', 'svg'],
+				maxBytes: MB,
+			},
+		})
+		expect(() =>
+			renderHook(() =>
+				useSlottedUploader({
+					scopes: unique,
+					scope: 'identity',
+					entityId: 'c1',
+					value: [],
+					onChange: () => {},
+					slots: [{ id: 'logo', label: 'Logo', extensions: ['png'] }],
+				})
+			)
+		).toThrow(/naming 'original'/)
+	})
+})

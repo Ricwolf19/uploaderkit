@@ -132,15 +132,43 @@ export type CompressOptions = {
 export type ReplaceMode = 'entity' | 'key' | false
 
 /**
+ * How an upload's file name becomes the last segment of its key. Every policy
+ * sanitizes first; the unique ones add an id the server mints once per upload:
+ *
+ * - `'original'` — `invoice.pdf`. The same name lands on the same key, so a
+ *   re-upload overwrites it: what a slot or a deduplicating folder wants.
+ * - `'unique'` — `k3f9x2qm7a1b.pdf`. No two uploads share a key: for files
+ *   nobody reads by name (logos, photos) and for long-lived caches, where a
+ *   key must never get new bytes.
+ * - `'readable-unique'` — `invoice-k3f9x2qm7a1b.pdf`. Recognisable in the
+ *   bucket and in a download, and still never overwritten: for collections
+ *   people browse by name (receipts, case files).
+ *
+ * The name the user picked survives in `StoredFile.fileName` either way.
+ */
+export type FileNaming = 'original' | 'unique' | 'readable-unique'
+
+/**
  * A named destination. The single source of truth for where a file lands, who
  * may read it, and what is accepted there.
  */
 export type ScopeConfig = {
 	/**
-	 * Storage key for an upload. Receives the owning entity and the incoming
-	 * file so the caller controls collisions and folder shape.
+	 * Storage key for an upload. `name` is the file's segment as `naming`
+	 * built it — sanitized, plus the upload's id when the policy adds one — so
+	 * end the key with it: ``(id, file, name) => `Docs/${id}/${name}` ``. A
+	 * stable key (`Users/${id}/avatar`) simply leaves it unused.
+	 *
+	 * Optional in the type only so a two-argument call stays valid; the kit
+	 * always passes it.
 	 */
-	path: (entityId: string, file: FileLike) => string
+	path: (entityId: string, file: FileLike, name?: string) => string
+	/**
+	 * How the file name becomes the key's last segment — see {@link FileNaming}.
+	 *
+	 * @defaultValue `'original'`
+	 */
+	naming?: FileNaming
 	visibility: Visibility
 	/** Extensions accepted here. Narrower than the category preset, never wider. */
 	accept: FileExtension[]

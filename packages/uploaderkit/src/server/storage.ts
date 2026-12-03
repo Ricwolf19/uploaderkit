@@ -188,6 +188,9 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 		const result = await validateForScope(scopes, name, file, copy)
 		if (!result.valid) throw new StorageRequestError(result.message, 422)
 
+		// Once per upload: a unique `naming` mints its id here, on the server,
+		// so no client can pick or reuse a key. `fileName` below keeps the name
+		// the user chose.
 		const key = resolveKey(scopes, name, entityId, file)
 		const raw = new Uint8Array(await file.arrayBuffer())
 		const checksum = toHex(

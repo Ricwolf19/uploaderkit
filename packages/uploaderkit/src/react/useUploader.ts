@@ -59,8 +59,9 @@ export type UseUploaderOptions<T extends Record<string, ScopeConfig>> = {
 	/**
 	 * Rename each file before it enters the machine — a client-side input, a
 	 * folio, a slug. Runs before validation, so a rename that changes the
-	 * extension is rejected like any other invalid file. The stored key comes
-	 * from the scope's `path(entityId, file)`, which reads this name.
+	 * extension is rejected like any other invalid file. It decides what the
+	 * file is called; the scope's `naming` decides whether the stored key adds
+	 * an id to it. Never rename just to make a key unique — that is `naming`.
 	 */
 	rename?: (file: File) => string
 	labels?: Partial<UploaderLabels>

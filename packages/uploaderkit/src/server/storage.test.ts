@@ -521,3 +521,71 @@ describe('remove and the keepOnRemove contract', () => {
 		await expect(provider.get(stored.key)).resolves.toBeDefined()
 	})
 })
+
+describe('naming', () => {
+	const scopes = defineScopes({
+		// One file, unique keys: the sweep still removes the one it replaced.
+		logo: {
+			naming: 'unique',
+			path: (id, _file, name) => `Entities/${id}/logo/${name}`,
+			visibility: 'public',
+			accept: ['png'],
+			maxBytes: 1024 * 1024,
+		},
+		// A collection browsed by name: the receipts two people upload as
+		// `invoice.pdf` must both survive.
+		receipts: {
+			naming: 'readable-unique',
+			maxFiles: 10,
+			path: (id, _file, name) => `Entities/${id}/receipts/${name}`,
+			visibility: 'public',
+			accept: ['pdf'],
+			maxBytes: 1024 * 1024,
+		},
+	})
+
+	const storageOf = () =>
+		createStorage({ scopes, provider: createMemoryProvider() })
+
+	it('gives a re-upload under the same name a new key and keeps the name the user chose', async () => {
+		const storage = storageOf()
+		const first = await storage.upload({
+			scope: 'logo',
+			entityId: 'e1',
+			file: fileOf('Final Logo.png', PNG_HEADER),
+		})
+		const second = await storage.upload({
+			scope: 'logo',
+			entityId: 'e1',
+			file: fileOf('Final Logo.png', [...PNG_HEADER, 0x01]),
+		})
+
+		expect(first.key).toMatch(/^Entities\/e1\/logo\/[0-9a-z]{12}\.png$/)
+		expect(second.key).not.toBe(first.key)
+		expect(second.fileName).toBe('Final Logo.png')
+		expect(second.replaced).toEqual([first.key])
+		expect(
+			(await storage.list('Entities/e1/logo')).map(object => object.key)
+		).toEqual([second.key])
+	})
+
+	it('keeps two same-named files of a collection apart', async () => {
+		const storage = storageOf()
+		const first = await storage.upload({
+			scope: 'receipts',
+			entityId: 'po1',
+			file: fileOf('invoice.pdf', PDF_HEADER),
+		})
+		const second = await storage.upload({
+			scope: 'receipts',
+			entityId: 'po1',
+			file: fileOf('invoice.pdf', PDF_HEADER),
+		})
+
+		expect(first.key).toMatch(
+			/^Entities\/po1\/receipts\/invoice-[0-9a-z]{12}\.pdf$/
+		)
+		expect(second.key).not.toBe(first.key)
+		expect(await storage.list('Entities/po1/receipts')).toHaveLength(2)
+	})
+})

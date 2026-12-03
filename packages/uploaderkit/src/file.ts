@@ -1,5 +1,5 @@
 import { MIME_TYPES } from './constants'
-import type { FileExtension, FileLike } from './types'
+import type { FileExtension, FileLike, FileNaming } from './types'
 
 /** Lower-case extension without the dot, or `''` when the name has none. */
 export const getFileExtension = (fileName: string): string => {
@@ -46,16 +46,16 @@ const slugSegment = (value: string): string =>
  * Turns a user's file name into a safe key segment: ASCII, lower case, one
  * extension, no path syntax.
  *
- * Call it INSIDE your scope's `path()`, not around it:
+ * Every `naming` policy starts here, so the `name` a scope's `path()` receives
+ * is already sanitized. Call it yourself only in a path that reads `file.name`:
  *
  * ```ts
  * path: (id, file) => `Docs/${id}/${sanitizeFileName(file.name)}`
  * ```
  *
- * `resolveKey` deliberately does not apply it for you. It would rewrite the key
- * your `path()` returned, and a client computing the same key to decide replace
- * mode would then disagree with the server. Inside `path()` both sides run the
- * one function and cannot drift.
+ * `resolveKey` never rewrites the key `path()` returned: a client computing the
+ * same key to decide replace mode would then disagree with the server. Inside
+ * `path()` both sides run the one function and cannot drift.
  *
  * This exists because a macOS screenshot took an API down. `Screenshot
  * 2026-08-31 at 4.18.54 p.m..png` ends in `p.m.` + `.png`, so the raw name
@@ -82,6 +82,48 @@ export const sanitizeFileName = (fileName: string): string => {
 	const safeStem = stem.replace(/-+$/, '') || FALLBACK_STEM
 
 	return extension ? `${safeStem}.${extension}` : safeStem
+}
+
+/**
+ * Crockford's base32 in lower case: no `i`, `l`, `o` or `u` to misread, and 32
+ * divides 256, so mapping a random byte onto it carries no modulo bias.
+ */
+const ID_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
+
+/** 12 characters × 5 bits: 60 random bits, unguessable and never repeated in practice. */
+const ID_LENGTH = 12
+
+const createUploadId = (): string =>
+	Array.from(
+		globalThis.crypto.getRandomValues(new Uint8Array(ID_LENGTH)),
+		byte => ID_ALPHABET[byte % ID_ALPHABET.length]
+	).join('')
+
+/**
+ * The key segment an upload is stored under: `fileName` sanitized, with an id
+ * replacing (`'unique'`) or suffixing (`'readable-unique'`) its stem. The id is
+ * minted here unless one is passed, so a unique policy yields a new segment on
+ * every call.
+ *
+ * @see FileNaming
+ */
+export const nameUpload = (
+	fileName: string,
+	naming: FileNaming = 'original',
+	id?: string
+): string => {
+	const safe = sanitizeFileName(fileName)
+	if (naming === 'original') return safe
+
+	const unique = id ?? createUploadId()
+	// `sanitizeFileName` never leaves an empty stem, so a dot past 0 is the
+	// extension's.
+	const dot = safe.lastIndexOf('.')
+	const [stem, extension] =
+		dot > 0 ? [safe.slice(0, dot), safe.slice(dot)] : [safe, '']
+	return naming === 'unique'
+		? `${unique}${extension}`
+		: `${stem}-${unique}${extension}`
 }
 
 /** Value for an `<input accept="…">` built from an extension list. */

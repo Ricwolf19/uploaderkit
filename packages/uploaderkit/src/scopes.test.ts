@@ -441,3 +441,126 @@ describe('defineScopes cacheControl', () => {
 		).not.toThrow()
 	})
 })
+
+describe('defineScopes naming', () => {
+	const named = {
+		...base,
+		path: (id: string, _file: unknown, name?: string) => `N/${id}/${name}`,
+	}
+
+	it('accepts every policy on a path that ends in the name it is handed', () => {
+		expect(() =>
+			defineScopes({
+				original: { ...named, naming: 'original' },
+				unique: {
+					...named,
+					path: (id: string, _file: unknown, name?: string) =>
+						`U/${id}/${name}`,
+					naming: 'unique',
+				},
+				readable: {
+					...named,
+					path: (id: string, _file: unknown, name?: string) =>
+						`R/${id}/${name}`,
+					naming: 'readable-unique',
+				},
+			})
+		).not.toThrow()
+	})
+
+	/**
+	 * The id only exists in the segment handed to `path`: a key built from
+	 * `file.name` drops it, and the "unique" scope overwrites like any other.
+	 */
+	it.each(['unique', 'readable-unique'] as const)(
+		'refuses %s on a path that builds the key from file.name',
+		naming => {
+			expect(() =>
+				defineScopes({
+					docs: {
+						...base,
+						naming,
+						path: (id: string, file: { name: string }) =>
+							`D/${id}/${file.name}`,
+					},
+				})
+			).toThrow(/ignores the name/)
+		}
+	)
+
+	it('leaves a path that reads file.name alone under the original policy', () => {
+		expect(() =>
+			defineScopes({
+				docs: {
+					...base,
+					naming: 'original',
+					path: (id: string, file: { name: string }) => `D/${id}/${file.name}`,
+				},
+			})
+		).not.toThrow()
+	})
+
+	it('rejects a policy it does not know', () => {
+		expect(() =>
+			defineScopes({
+				docs: { ...named, naming: 'random' as unknown as 'unique' },
+			})
+		).toThrow(ScopeError)
+	})
+
+	it('derives the replace mode from the name the path is handed', () => {
+		const single = { ...named, naming: 'unique' as const }
+		expect(hasStableKey(single)).toBe(false)
+		expect(resolveReplaceMode(single)).toBe('entity')
+		expect(resolveScopePrefix(single, 'e1')).toBe('N/e1')
+	})
+})
+
+describe('resolveKey — naming', () => {
+	const named = defineScopes({
+		unique: {
+			naming: 'unique',
+			path: (id, _file, name) => `U/${id}/${name}`,
+			visibility: 'private',
+			accept: ['png'],
+			maxBytes: 1024,
+		},
+		readable: {
+			naming: 'readable-unique',
+			maxFiles: 5,
+			path: (id, _file, name) => `R/${id}/${name}`,
+			visibility: 'private',
+			accept: ['png'],
+			maxBytes: 1024,
+		},
+		original: {
+			path: (id, _file, name) => `O/${id}/${name}`,
+			visibility: 'private',
+			accept: ['png'],
+			maxBytes: 1024,
+		},
+	})
+
+	it('hands path the segment the policy built', () => {
+		expect(resolveKey(named, 'unique', 'e1', fileOf('Logo.png'), 'id1')).toBe(
+			'U/e1/id1.png'
+		)
+		expect(
+			resolveKey(named, 'readable', 'e1', fileOf('My Logo.png'), 'id1')
+		).toBe('R/e1/my-logo-id1.png')
+	})
+
+	it('hands an original path the sanitized name', () => {
+		expect(
+			resolveKey(named, 'original', 'e1', fileOf('Screenshot 4.18 p.m..png'))
+		).toBe('O/e1/screenshot-4-18-p-m.png')
+	})
+
+	it('never resolves the same key twice for the same name', () => {
+		const file = fileOf('receipt.png')
+
+		expect(resolveKey(named, 'readable', 'e1', file)).not.toBe(
+			resolveKey(named, 'readable', 'e1', file)
+		)
+	})
+})

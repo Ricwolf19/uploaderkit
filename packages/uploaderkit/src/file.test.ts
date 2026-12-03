@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { sanitizeFileName } from './file'
+import { nameUpload, sanitizeFileName } from './file'
 
 describe('sanitizeFileName', () => {
 	/**
@@ -91,5 +91,41 @@ describe('sanitizeFileName', () => {
 		)
 
 		expect(sanitizeFileName(once)).toBe(once)
+	})
+})
+
+describe('nameUpload', () => {
+	it('keeps the sanitized name under the original policy', () => {
+		expect(nameUpload('Final Report.PDF', 'original', 'abc')).toBe(
+			'final-report.pdf'
+		)
+		expect(nameUpload('Final Report.PDF')).toBe('final-report.pdf')
+	})
+
+	it('replaces the stem with the id under the unique policy', () => {
+		expect(nameUpload('Final Logo.webp', 'unique', 'k3f9x2qm7a1b')).toBe(
+			'k3f9x2qm7a1b.webp'
+		)
+	})
+
+	it('suffixes the stem with the id under the readable-unique policy', () => {
+		expect(
+			nameUpload('January Invoice.pdf', 'readable-unique', 'k3f9x2qm7a1b')
+		).toBe('january-invoice-k3f9x2qm7a1b.pdf')
+	})
+
+	it('handles a name without an extension', () => {
+		expect(nameUpload('CONTRACT', 'unique', 'id1')).toBe('id1')
+		expect(nameUpload('CONTRACT', 'readable-unique', 'id1')).toBe(
+			'contract-id1'
+		)
+	})
+
+	it('mints a fresh, url-safe id per call when none is given', () => {
+		const first = nameUpload('a.png', 'unique')
+		const second = nameUpload('a.png', 'unique')
+
+		expect(first).not.toBe(second)
+		expect(first).toMatch(/^[0-9a-hjkmnp-tv-z]{12}\.png$/)
 	})
 })
