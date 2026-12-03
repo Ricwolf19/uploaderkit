@@ -76,6 +76,15 @@ export const resolveScopePrefix = (
 ): string =>
 	scope.prefix?.(entityId) ?? dirname(probeKey(scope, entityId, 'probe.bin'))
 
+/**
+ * The scope's folder for an entity, without a trailing slash: the unit the
+ * sweep lists and ownership is judged against, always by whole segments.
+ */
+export const resolveScopeFolder = (
+	scope: ScopeConfig,
+	entityId: string
+): string => resolveScopePrefix(scope, entityId).replace(/\/+$/, '')
+
 /** `a` contains `b`, counting only whole path segments. */
 const containsPath = (a: string, b: string) => b === a || b.startsWith(`${a}/`)
 
@@ -356,4 +365,78 @@ export const resolveKey = <T extends Record<string, ScopeConfig>>(
 		throw new ScopeError(`Scope "${name}" produced an unsafe key: ${key}`)
 	}
 	return key
+}
+
+/** Undoes percent-encoding until it stops changing — a double-encoded `..` included. */
+const decodeFully = (segment: string): string => {
+	let current = segment
+	for (let pass = 0; pass < 3; pass++) {
+		let next: string
+		try {
+			next = decodeURIComponent(current)
+		} catch {
+			return current
+		}
+		if (next === current) return current
+		current = next
+	}
+	return current
+}
+
+/**
+ * A segment that names one thing, read as is or decoded: never empty, never
+ * `.` or `..`, never carrying a separator. A key is fine raw and still
+ * dangerous to anything downstream that decodes it.
+ */
+const isPlainSegment = (segment: string): boolean =>
+	segment !== '' &&
+	[segment, decodeFully(segment)].every(
+		form =>
+			form !== '.' &&
+			form !== '..' &&
+			!form.includes('/') &&
+			!form.includes('\\')
+	)
+
+/**
+ * Whether `key` belongs to scope `name` for `entityId` — the check every key a
+ * client sends must pass before the provider sees it.
+ *
+ * The key must be plain (see {@link isPlainSegment}) and sit inside the scope's
+ * folder for that entity, by whole segments: `Users/u1` never reaches
+ * `Users/u10/…`. A scope with a stable key also owns that exact key. When
+ * another scope claims the key more specifically — a deeper folder, or its
+ * exact stable key — it is that scope's, so a request on the avatar scope
+ * cannot reach the same user's documents, nor bypass their `keepOnRemove`.
+ *
+ * A scope whose path ignores `entityId` shares its folder across entities;
+ * one whose keys sit at the bucket root has no folder and owns no client key.
+ */
+export const ownsKey = <T extends Record<string, ScopeConfig>>(
+	registry: ScopeRegistry<T>,
+	name: string,
+	entityId: string,
+	key: string
+): boolean => {
+	if (!isPlainSegment(entityId)) return false
+	if (!key.split('/').every(isPlainSegment)) return false
+
+	// How specifically a scope claims the key: 0 when it does not.
+	const claim = (scope: ScopeConfig): number => {
+		if (hasStableKey(scope) && probeKey(scope, entityId, 'probe.bin') === key) {
+			return Number.POSITIVE_INFINITY
+		}
+		const folder = resolveScopeFolder(scope, entityId)
+		return folder !== '' && key.startsWith(`${folder}/`)
+			? folder.split('/').length
+			: 0
+	}
+
+	const own = claim(registry.get(name))
+	return (
+		own > 0 &&
+		registry.names.every(
+			other => other === name || claim(registry.get(other)) <= own
+		)
+	)
 }

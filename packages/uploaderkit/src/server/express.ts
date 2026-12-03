@@ -127,7 +127,9 @@ export const createExpressStorageHandlers = <
 				const key = (req.body as { key?: string } | undefined)?.key
 				if (!key) throw new StorageRequestError(copy.requestIncomplete, 400)
 
-				res.status(200).json({ deleted: await storage.remove({ scope, key }) })
+				res
+					.status(200)
+					.json({ deleted: await storage.remove({ scope, key, entityId }) })
 			} catch (error) {
 				fail(res, error, copy)
 			}
@@ -149,7 +151,7 @@ export const createExpressStorageHandlers = <
 					throw new StorageRequestError(copy.requestIncomplete, 400)
 				}
 
-				const body = await storage.readStream({ scope, key })
+				const body = await storage.readStream({ scope, key, entityId })
 				const fileName = key.split('/').pop() ?? copy.unnamedFile
 				res.setHeader('Content-Type', getMimeType(fileName))
 				res.setHeader(
@@ -192,6 +194,7 @@ export const createExpressStorageHandlers = <
 				const url = await storage.signedUrl({
 					scope,
 					key,
+					entityId,
 					download: req.query?.download === '1',
 				})
 				res.status(200).json({ url })

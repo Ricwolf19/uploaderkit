@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 
 import { resolveLabels, type UploaderLabels } from '../labels'
-import { resolveReplaceMode, resolveScopePrefix } from '../scopes'
+import { ownsKey, resolveReplaceMode, resolveScopeFolder } from '../scopes'
 import { resolveKey } from '../scopes'
 import { assertProviderSupports, ScopeError, validateForScope } from '../scopes'
 import type { ScopeConfig, ScopeRegistry } from '../types'
@@ -72,6 +72,20 @@ export type UploadInput = {
 export type UploadResult = StoredFile & { replaced: string[] }
 
 /**
+ * An object addressed by key. Pass `entityId` whenever the key came from a
+ * request: the key must then belong to that scope and entity (by whole path
+ * segments, no traversal, not another scope's) or the call answers the 401 a
+ * failed `authorize` does, before the provider is touched — so it never
+ * tells whether the object exists. The framework handlers always pass it;
+ * omit it only for a key your own server code derived.
+ */
+export type KeyInput = {
+	scope: string
+	key: string
+	entityId?: string
+}
+
+/**
  * A provider that can also read without buffering. Additive and optional, so
  * every existing provider still satisfies it — `readStream` falls back to
  * `get` when the method is absent.
@@ -108,21 +122,18 @@ export type StorageService<
 > = {
 	upload(input: UploadInput): Promise<UploadResult>
 	/** Raw bytes, decrypted when the scope is encrypted. */
-	read(input: { scope: string; key: string }): Promise<Uint8Array>
+	read(input: KeyInput): Promise<Uint8Array>
 	/**
 	 * The same content as a stream, so serving a file costs a buffer's worth of
 	 * memory instead of the whole object. Falls back to `read` when the provider
 	 * or the cipher cannot stream, so it is always safe to prefer.
 	 */
-	readStream(input: { scope: string; key: string }): Promise<Readable>
-	remove(input: { scope: string; key: string }): Promise<boolean>
+	readStream(input: KeyInput): Promise<Readable>
+	remove(input: KeyInput): Promise<boolean>
 	/** Fresh expiring URL for a private object. Throws on public scopes. */
-	signedUrl(input: {
-		scope: string
-		key: string
-		download?: boolean
-		expiresIn?: number
-	}): Promise<string>
+	signedUrl(
+		input: KeyInput & { download?: boolean; expiresIn?: number }
+	): Promise<string>
 	list(prefix: string): Promise<{ key: string; size: number }[]>
 	scopes: ScopeRegistry<T>
 	/**
@@ -175,6 +186,15 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 		return scopes.get(name)
 	}
 
+	/** The scope, once `key` is shown to be the entity's when one is named. */
+	const getOwnedScope = ({ scope: name, key, entityId }: KeyInput) => {
+		const scope = getScope(name)
+		if (entityId !== undefined && !ownsKey(scopes, name, entityId, key)) {
+			throw new StorageRequestError(copy.unauthorized, 401)
+		}
+		return scope
+	}
+
 	const upload = async ({
 		scope: name,
 		entityId,
@@ -219,7 +239,7 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 			// A folder, judged by whole segments like every other prefix check:
 			// a provider lists by raw string, and `Users/u1` alone would also
 			// match `Users/u10/…` — another entity's files.
-			const folder = `${resolveScopePrefix(scope, entityId).replace(/\/+$/, '')}/`
+			const folder = `${resolveScopeFolder(scope, entityId)}/`
 			const stale = (await provider.list(folder)).filter(
 				object => object.key.startsWith(folder) && object.key !== put.key
 			)
@@ -261,9 +281,9 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 		}
 	}
 
-	const read = async ({ scope: name, key }: { scope: string; key: string }) => {
-		const scope = getScope(name)
-		const data = await provider.get(key)
+	const read = async (input: KeyInput) => {
+		const scope = getOwnedScope(input)
+		const data = await provider.get(input.key)
 		return scope.encrypt ? crypto!.decrypt(data) : data
 	}
 
@@ -275,48 +295,37 @@ export const createStorage = <T extends Record<string, ScopeConfig>>({
 	 * in a one-chunk stream. Callers get one shape either way and never have to
 	 * ask which capabilities are present.
 	 */
-	const readStream = async ({
-		scope: name,
-		key,
-	}: {
-		scope: string
-		key: string
-	}): Promise<Readable> => {
-		const scope = getScope(name)
+	const readStream = async (input: KeyInput): Promise<Readable> => {
+		const scope = getOwnedScope(input)
 		const canStream =
 			provider.getStream && (!scope.encrypt || crypto?.decryptStream)
 
 		if (!canStream) {
-			return Readable.from([Buffer.from(await read({ scope: name, key }))])
+			return Readable.from([Buffer.from(await read(input))])
 		}
 
-		const source = (await provider.getStream!(key)) as Readable
+		const source = (await provider.getStream!(input.key)) as Readable
 		return scope.encrypt ? (crypto!.decryptStream!(source) as Readable) : source
 	}
 
-	const remove = ({ scope: name, key }: { scope: string; key: string }) => {
-		const scope = getScope(name)
+	const remove = (input: KeyInput) => {
+		const scope = getOwnedScope(input)
 		// The history contract, enforced where it cannot be bypassed: a scope
 		// marked `keepOnRemove` answers `false` instead of destroying the
 		// trail, whatever any client asks.
 		if (scope.keepOnRemove) {
 			return Promise.resolve(false)
 		}
-		return provider.delete(key)
+		return provider.delete(input.key)
 	}
 
 	const signedUrl = ({
-		scope: name,
-		key,
 		download,
 		expiresIn,
-	}: {
-		scope: string
-		key: string
-		download?: boolean
-		expiresIn?: number
-	}) => {
-		const scope = getScope(name)
+		...input
+	}: KeyInput & { download?: boolean; expiresIn?: number }) => {
+		const { scope: name, key } = input
+		const scope = getOwnedScope(input)
 		if (scope.visibility !== 'private') {
 			throw new ScopeError(
 				`Scope "${name}" is public; its objects are reachable by their stored URL and never signed`

@@ -111,7 +111,7 @@ export const createNextStorageHandlers = <
 				const { key } = (await request.json()) as { key?: string }
 				if (!key) throw new StorageRequestError(copy.requestIncomplete, 400)
 
-				const deleted = await storage.remove({ scope, key })
+				const deleted = await storage.remove({ scope, key, entityId })
 				return Response.json({ deleted })
 			} catch (error) {
 				return fail(error, copy)
@@ -132,7 +132,7 @@ export const createNextStorageHandlers = <
 				const key = url.searchParams.get('key')
 				if (!key) throw new StorageRequestError(copy.requestIncomplete, 400)
 
-				const bytes = await storage.read({ scope, key })
+				const bytes = await storage.read({ scope, key, entityId })
 				const fileName = key.split('/').pop() ?? copy.unnamedFile
 				return new Response(new Uint8Array(bytes), {
 					headers: {
@@ -162,6 +162,7 @@ export const createNextStorageHandlers = <
 				const signed = await storage.signedUrl({
 					scope,
 					key,
+					entityId,
 					download: url.searchParams.get('download') === '1',
 				})
 				return Response.json({ url: signed })

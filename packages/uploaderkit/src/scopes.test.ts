@@ -6,6 +6,7 @@ import {
 	assertProviderSupports,
 	defineScopes,
 	hasStableKey,
+	ownsKey,
 	resolveKey,
 	resolveReplaceMode,
 	resolveScopePrefix,
@@ -562,5 +563,57 @@ describe('resolveKey — naming', () => {
 		expect(resolveKey(named, 'readable', 'e1', file)).not.toBe(
 			resolveKey(named, 'readable', 'e1', file)
 		)
+	})
+})
+
+describe('ownsKey', () => {
+	const image = {
+		visibility: 'public' as const,
+		accept: ['png' as const],
+		maxBytes: 1024,
+		category: 'image' as const,
+	}
+
+	// The deeper folder wins: a request on the outer scope cannot reach what
+	// the inner one holds for the same entity.
+	it('gives a key to the scope whose folder holds it most closely', () => {
+		const registry = defineScopes({
+			files: {
+				...image,
+				maxFiles: 10,
+				path: (id, _f, n) => `Files/${id}/${n}`,
+			},
+			thumbs: {
+				...image,
+				maxFiles: 10,
+				path: (id, _f, n) => `Files/${id}/thumbs/${n}`,
+			},
+		})
+
+		expect(ownsKey(registry, 'files', 'u1', 'Files/u1/a.png')).toBe(true)
+		expect(ownsKey(registry, 'files', 'u1', 'Files/u1/thumbs/a.png')).toBe(
+			false
+		)
+		expect(ownsKey(registry, 'thumbs', 'u1', 'Files/u1/thumbs/a.png')).toBe(
+			true
+		)
+	})
+
+	it('owns no client key when the scope has no folder', () => {
+		const registry = defineScopes({
+			flat: { ...image, maxFiles: 10, path: (id, _f, n) => `${id}-${n}` },
+		})
+
+		expect(ownsKey(registry, 'flat', 'u1', 'u1-a.png')).toBe(false)
+	})
+
+	it('judges the folder by whole segments, never by string prefix', () => {
+		const registry = defineScopes({
+			docs: { ...image, maxFiles: 10, path: (id, _f, n) => `Docs/${id}/${n}` },
+		})
+
+		expect(ownsKey(registry, 'docs', 'u1', 'Docs/u1/a.png')).toBe(true)
+		expect(ownsKey(registry, 'docs', 'u1', 'Docs/u10/a.png')).toBe(false)
+		expect(ownsKey(registry, 'docs', 'u1', 'Docs/u1/../u10/a.png')).toBe(false)
 	})
 })

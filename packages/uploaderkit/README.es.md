@@ -1085,13 +1085,25 @@ const storage = createStorage({
 })
 ```
 
-| Método                                           | Responde                                                        |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| `upload({ scope, entityId, file, uploadedBy })`  | Un `UploadResult`: el `StoredFile` a persistir, más `replaced`. |
-| `read({ scope, key })`                           | Bytes crudos, descifrados cuando el scope está cifrado.         |
-| `remove({ scope, key })`                         | `true` cuando el objeto existía.                                |
-| `signedUrl({ scope, key, download, expiresIn })` | Una URL fresca con expiración. Lanza en scopes públicos.        |
-| `list(prefix)`                                   | `{ key, size }[]`.                                              |
+| Método                                                     | Responde                                                        |
+| ---------------------------------------------------------- | --------------------------------------------------------------- |
+| `upload({ scope, entityId, file, uploadedBy })`            | Un `UploadResult`: el `StoredFile` a persistir, más `replaced`. |
+| `read({ scope, key, entityId })`                           | Bytes crudos, descifrados cuando el scope está cifrado.         |
+| `remove({ scope, key, entityId })`                         | `true` cuando el objeto existía.                                |
+| `signedUrl({ scope, key, entityId, download, expiresIn })` | Una URL fresca con expiración. Lanza en scopes públicos.        |
+| `list(prefix)`                                             | `{ key, size }[]`.                                              |
+
+**Una key que llega en una petición se revisa contra su entidad.** Con
+`entityId`, `read`, `readStream`, `remove` y `signedUrl` rechazan cualquier
+key fuera de la carpeta del scope para esa entidad — juzgada por segmentos
+completos (`Users/u1` nunca alcanza `Users/u10/…`), rechazando `..`,
+segmentos vacíos, slashes iniciales y puntos o separadores codificados, y
+también una key que otro scope contiene más de cerca (los documentos del
+mismo usuario, vistos desde el scope del avatar). El rechazo es el mismo 401
+que responde un `authorize` fallido, y llega antes de tocar el provider, así
+que nunca revela si el objeto existe. Los handlers de Express y Next siempre
+pasan `entityId`; pásalo tú siempre que una key venga de un cliente, y
+omítelo solo para keys que derivó tu propio código de servidor.
 
 La construcción es defensiva: un scope privado sobre un provider que no puede
 firmar, o un scope cifrado sin `crypto`, lanza un `ScopeError` **antes de la

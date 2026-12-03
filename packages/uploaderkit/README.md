@@ -1080,13 +1080,25 @@ const storage = createStorage({
 })
 ```
 
-| Method                                           | Answers                                                          |
-| ------------------------------------------------ | ---------------------------------------------------------------- |
-| `upload({ scope, entityId, file, uploadedBy })`  | An `UploadResult`: the `StoredFile` to persist, plus `replaced`. |
-| `read({ scope, key })`                           | Raw bytes, decrypted when the scope is encrypted.                |
-| `remove({ scope, key })`                         | `true` when the object existed.                                  |
-| `signedUrl({ scope, key, download, expiresIn })` | A fresh expiring URL. Throws on public scopes.                   |
-| `list(prefix)`                                   | `{ key, size }[]`.                                               |
+| Method                                                     | Answers                                                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| `upload({ scope, entityId, file, uploadedBy })`            | An `UploadResult`: the `StoredFile` to persist, plus `replaced`. |
+| `read({ scope, key, entityId })`                           | Raw bytes, decrypted when the scope is encrypted.                |
+| `remove({ scope, key, entityId })`                         | `true` when the object existed.                                  |
+| `signedUrl({ scope, key, entityId, download, expiresIn })` | A fresh expiring URL. Throws on public scopes.                   |
+| `list(prefix)`                                             | `{ key, size }[]`.                                               |
+
+**A key from a request is checked against its entity.** With `entityId`,
+`read`, `readStream`, `remove` and `signedUrl` refuse any key outside that
+scope's folder for that entity — judged by whole segments (`Users/u1` never
+reaches `Users/u10/…`), with `..`, empty segments, leading slashes and
+percent-encoded dots or separators refused, and a key another scope holds
+more closely (the same user's documents, seen from the avatar scope) refused
+too. The refusal is the same 401 a failed `authorize` answers, and it comes
+before the provider is touched, so it never tells whether the object exists.
+The Express and Next handlers always pass `entityId`; pass it yourself
+whenever a key came from a client, and leave it out only for keys your server
+code derived.
 
 Construction is defensive: a private scope riding a provider that cannot sign,
 or an encrypted scope without `crypto`, throws a `ScopeError` **before the

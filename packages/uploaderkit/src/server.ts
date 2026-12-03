@@ -10,6 +10,7 @@ export { createAesGcmCrypto } from './server/crypto'
 export {
 	createStorage,
 	type CreateStorageOptions,
+	type KeyInput,
 	StorageRequestError,
 	type StorageService,
 	type UploadInput,
