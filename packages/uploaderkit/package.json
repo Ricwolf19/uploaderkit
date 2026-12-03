@@ -17,7 +17,7 @@
 	"license": "MIT",
 	"author": "Ricardo Tapia <rhtc19@gmail.com>",
 	"engines": {
-		"node": ">=18"
+		"node": ">=20"
 	},
 	"repository": {
 		"type": "git",
